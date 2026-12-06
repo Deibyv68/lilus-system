@@ -115,6 +115,19 @@ export async function POST(req: NextRequest) {
       tipo: guardado.tipo,
       bytes: String(guardado.bytes),
     });
+    /*
+      El texto viaja también, recortado.
+
+      No se usa para elegir el pedido —nadie lee eso con el chat
+      abierto— sino para la bandeja: si la imagen se aparca para
+      asignarla después, horas más tarde y en otra pantalla, lo que
+      WhatsApp puso ahí (a menudo el nombre de quien envió) es media
+      pista de quién pagó.
+
+      Doscientos caracteres porque esto va en la barra de direcciones, y
+      lo compartido puede ser un mensaje entero.
+    */
+    if (texto) parametros.set("texto", texto.slice(0, 200));
     return irA(`/sistema/compartido?${parametros}`);
   } catch (e) {
     const parametros = new URLSearchParams({ error: (e as Error).message });

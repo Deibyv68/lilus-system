@@ -1,0 +1,273 @@
+import "server-only";
+import { randomUUID } from "node:crypto";
+import path from "node:path";
+import { prisma } from "./prisma";
+import { guardar, leer, borrar } from "./almacen";
+import { avisarPorPush } from "./avisos-push";
+
+/**
+ * Mensajes que la tablet prepara y el teléfono manda.
+ *
+ * ── El reparto ──
+ *
+ * Escribir el mensaje es trabajo de pantalla grande: hay que mirar el
+ * pedido, el estado, la guía, lo que falta por cobrar. Sacarlo es trabajo
+ * de teléfono: ahí están WhatsApp, Instagram y la conversación.
+ *
+ * La tablet no puede hacer la segunda parte ni acercándose. En el kiosco
+ * un `wa.me` abre la web de WhatsApp pidiendo un código QR —y la cuenta
+ * está en el teléfono— y `navigator.share` no tiene menú al que llamar.
+ * Antes de esto, ese botón en la tablet simplemente no servía para nada.
+ *
+ * ── Qué viaja y qué no ──
+ *
+ * El push lleva un título, dos líneas y una dirección. Nada más: el
+ * mensaje entero se queda en la base y el teléfono lo lee al abrir.
+ *
+ * Eso es a propósito. Un aviso se pierde —el teléfono sin datos, la
+ * notificación barrida sin mirar— y si el mensaje viajara dentro, se
+ * perdería con él. Guardado, lo único que se pierde es el aviso, y para
+ * eso está la lista de /sistema/enviar.
+ */
+
+/**
+ * Lo que vive un recado antes de barrerse.
+ *
+ * Siete días, bastante menos que los treinta de la bandeja, y por una
+ * razón: un mensaje de estado de pedido caduca de verdad. «Tu pedido ya
+ * salió» mandado nueve días tarde es peor que no mandarlo. Si lleva una
+ * semana ahí sin que nadie lo saque, ya no hay que sacarlo.
+ */
+export const DIAS_DE_ENVIO = 7;
+
+const TOPE = 40;
+
+// ──────────────────────────────────────────────────────────
+// La imagen, cuando la hay
+// ──────────────────────────────────────────────────────────
+
+/*
+  Bajo su propio prefijo y no con los comprobantes.
+
+  Un comprobante es un documento bancario que se guarda porque es la
+  prueba de un pago. Esto es una imagen de paso que se borra en una
+  semana. Mezclarlas haría que cualquier limpieza de una tocara a la
+  otra, y una de las dos no se puede perder.
+*/
+function clave(archivo: string): string {
+  return `envios/${path.basename(archivo)}`;
+}
+
+const TIPOS: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "application/pdf": "pdf",
+};
+
+/** 8 MB, lo mismo que un comprobante: es el tope de lo que un teléfono manda sin pelear. */
+export const TAMANO_MAXIMO = 8 * 1024 * 1024;
+
+export async function guardarImagenDeEnvio(
+  file: File
+): Promise<{ archivo: string; tipo: string }> {
+  const extension = TIPOS[file.type];
+  if (!extension) throw new Error("Solo se puede adjuntar una imagen o un PDF");
+  if (file.size === 0) throw new Error("El archivo llegó vacío");
+  if (file.size > TAMANO_MAXIMO) throw new Error("El archivo pesa más de 8 MB");
+
+  // El nombre lo pone el servidor, como en todo lo que se guarda aquí: un
+  // nombre que viene de fuera puede traer `../`.
+  const archivo = `${randomUUID()}.${extension}`;
+  await guardar(clave(archivo), new Uint8Array(await file.arrayBuffer()), file.type);
+  return { archivo, tipo: file.type };
+}
+
+export async function leerImagenDeEnvio(archivo: string) {
+  return leer(clave(archivo));
+}
+
+// ──────────────────────────────────────────────────────────
+// Los recados
+// ──────────────────────────────────────────────────────────
+
+export type EnvioParaMandar = {
+  id: string;
+  texto: string;
+  archivo: string | null;
+  tipo: string | null;
+  telefono: string | null;
+  orderId: string | null;
+  cliente: string | null;
+  motivo: string | null;
+  creadoPor: string | null;
+  enviadoAt: string | null;
+  createdAt: string;
+};
+
+function aEnvio(f: {
+  id: string;
+  texto: string;
+  archivo: string | null;
+  tipo: string | null;
+  telefono: string | null;
+  orderId: string | null;
+  cliente: string | null;
+  motivo: string | null;
+  creadoPor: string | null;
+  enviadoAt: Date | null;
+  createdAt: Date;
+}): EnvioParaMandar {
+  return {
+    ...f,
+    enviadoAt: f.enviadoAt?.toISOString() ?? null,
+    createdAt: f.createdAt.toISOString(),
+  };
+}
+
+/**
+ * Dejar un mensaje para que el teléfono lo mande, y avisarle.
+ *
+ * El aviso sale por Web Push y solo por ahí. No va también por Firebase
+ * como los avisos de venta, porque ese camino lleva a la app de Android,
+ * que tiene sus propias pantallas y no conoce `/sistema/enviar/<id>`: el
+ * aviso llegaría y al tocarlo no habría nada.
+ *
+ * Que el aviso falle no tumba nada. El recado ya está guardado y se ve en
+ * la lista; lo único que se pierde es el atajo.
+ */
+export async function crearEnvio(p: {
+  texto: string;
+  archivo?: string | null;
+  tipo?: string | null;
+  telefono?: string | null;
+  orderId?: string | null;
+  cliente?: string | null;
+  motivo?: string | null;
+  creadoPor?: string | null;
+}): Promise<{ id: string }> {
+  const fila = await prisma.envioPendiente.create({
+    data: {
+      texto: p.texto,
+      archivo: p.archivo ?? null,
+      tipo: p.tipo ?? null,
+      telefono: p.telefono ?? null,
+      orderId: p.orderId ?? null,
+      cliente: p.cliente ?? null,
+      motivo: p.motivo ?? null,
+      creadoPor: p.creadoPor ?? null,
+    },
+    select: { id: true },
+  });
+
+  /*
+    El cuerpo del aviso es un adelanto, no el mensaje.
+
+    Caben dos líneas en una notificación de Android, así que se pone para
+    quién es y por dónde empieza — lo justo para saber si hay que sacarlo
+    ahora o después de comer. La primera línea del mensaje suele ser el
+    saludo, que no dice nada, así que se salta lo que esté en blanco.
+  */
+  const adelanto =
+    p.texto
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean)[1] ?? p.texto.trim().split("\n")[0] ?? "";
+
+  const cuerpo = [
+    p.cliente ? `Para ${p.cliente}` : "Sin destinatario guardado",
+    adelanto.slice(0, 90),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  try {
+    await avisarPorPush({
+      titulo: "📤 Mensaje listo para enviar",
+      cuerpo,
+      url: `/sistema/enviar/${fila.id}`,
+      /*
+        Grupo propio por recado, y no uno común.
+
+        Dos avisos con la misma etiqueta se reemplazan. Para tres ventas
+        seguidas eso está bien —con ver que hay ventas basta— pero aquí
+        cada aviso es un mensaje distinto que hay que sacar, y uno
+        tapando al otro es un mensaje que no sale.
+      */
+      grupo: `enviar-${fila.id}`,
+    });
+  } catch (e) {
+    console.error("[enviar] No se pudo avisar al teléfono:", e);
+  }
+
+  return fila;
+}
+
+export async function envioPorId(id: string): Promise<EnvioParaMandar | null> {
+  const fila = await prisma.envioPendiente.findUnique({ where: { id } });
+  return fila ? aEnvio(fila) : null;
+}
+
+/**
+ * Los de siempre: sin mandar primero, los nuevos arriba.
+ *
+ * El orden de `enviadoAt` ascendente pone los nulos delante, que es justo
+ * lo que hace falta: lo que está sin mandar es lo único que pide algo.
+ * (En SQLite los nulos van primero en ascendente, así que no hace falta
+ * pedirlo aparte — y el `nulls:` de Prisma no lo soporta en SQLite.)
+ */
+export async function enviosRecientes(): Promise<EnvioParaMandar[]> {
+  const filas = await prisma.envioPendiente.findMany({
+    orderBy: [{ enviadoAt: "asc" }, { createdAt: "desc" }],
+    take: TOPE,
+  });
+  return filas.map(aEnvio);
+}
+
+export async function enviosSinMandar(): Promise<number> {
+  return prisma.envioPendiente.count({ where: { enviadoAt: null } });
+}
+
+/**
+ * Apuntar que ya salió.
+ *
+ * Se llama al tocar cualquiera de los botones de la pantalla del teléfono
+ * —compartir, WhatsApp, copiar— porque los tres sacan el mensaje de la
+ * pantalla y ninguno de los tres puede confirmar que de verdad se mandó:
+ * el menú de compartir no devuelve nada útil y copiar es un paso previo.
+ *
+ * O sea que esto significa «se sacó», no «se entregó». Es la misma
+ * honestidad que el historial del pedido, donde dice «mensaje preparado».
+ */
+export async function marcarEnviado(id: string): Promise<void> {
+  await prisma.envioPendiente.updateMany({
+    where: { id, enviadoAt: null },
+    data: { enviadoAt: new Date() },
+  });
+}
+
+/** Barrer los viejos, con su imagen si la llevaban. */
+export async function limpiarEnvios(): Promise<number> {
+  const limite = new Date(Date.now() - DIAS_DE_ENVIO * 24 * 60 * 60 * 1000);
+
+  const viejos = await prisma.envioPendiente.findMany({
+    where: { createdAt: { lt: limite } },
+    select: { id: true, archivo: true },
+  });
+  if (viejos.length === 0) return 0;
+
+  await prisma.envioPendiente.deleteMany({
+    where: { id: { in: viejos.map((v) => v.id) } },
+  });
+
+  for (const viejo of viejos) {
+    if (!viejo.archivo) continue;
+    try {
+      await borrar(clave(viejo.archivo));
+    } catch (e) {
+      console.error("[enviar] No se pudo borrar una imagen caducada:", e);
+    }
+  }
+
+  return viejos.length;
+}

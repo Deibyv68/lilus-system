@@ -22,8 +22,11 @@ import {
   Clapperboard,
   LogOut,
   UserCog,
+  Inbox,
+  Send,
 } from "lucide-react";
 import { logoutAction } from "@/app/login/actions";
+import { InsigniaDeBandeja } from "@/components/aviso-de-bandeja";
 
 const nav = [
   { href: "/sistema", label: "Dashboard", icon: LayoutDashboard },
@@ -34,6 +37,15 @@ const nav = [
     accent: true,
   },
   { href: "/sistema/pedidos", label: "Pedidos", icon: ShoppingCart },
+  /*
+    La bandeja va pegada a Pedidos, y no abajo con la configuración.
+
+    Es una lista de trabajo por hacer, como Pedidos: lo que hay dentro
+    pide algo. Lo de abajo son sitios a los que se va cuando hace falta.
+    Y es la que lleva insignia, así que tiene que caer donde la vista ya
+    está mirando.
+  */
+  { href: "/sistema/bandeja", label: "Bandeja", icon: Inbox, insignia: true },
   { href: "/sistema/productos", label: "Productos", icon: Package },
   { href: "/sistema/packs", label: "Packs", icon: Boxes },
   { href: "/sistema/recetario", label: "Recetario", icon: BookOpen },
@@ -43,6 +55,7 @@ const nav = [
   { href: "/sistema/etiquetas", label: "Imprimir etiquetas", icon: Printer },
   { href: "/sistema/clientes", label: "Clientes", icon: Users },
   { href: "/sistema/mensajes", label: "Mensajes", icon: Mail },
+  { href: "/sistema/enviar", label: "Por mandar", icon: Send },
   { href: "/sistema/envios", label: "Envíos", icon: Truck },
   { href: "/sistema/configuracion", label: "Configuración", icon: Settings },
 ];
@@ -80,7 +93,7 @@ export function Sidebar({
       </div>
 
       <nav className="p-2 flex-1 space-y-1 overflow-y-auto">
-        {nav.map(({ href, label, icon: Icon, accent }) => {
+        {nav.map(({ href, label, icon: Icon, accent, insignia }) => {
           const active =
             href === "/sistema"
               ? pathname === "/sistema"
@@ -99,6 +112,7 @@ export function Sidebar({
             >
               <Icon className="size-4" />
               {label}
+              {insignia && <InsigniaDeBandeja className="ml-auto" />}
             </Link>
           );
         })}

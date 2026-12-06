@@ -18,11 +18,34 @@ import {
   FlaskConical,
   Clapperboard,
   Calculator,
+  Inbox,
+  Send,
 } from "lucide-react";
+import { InsigniaDeBandeja } from "@/components/aviso-de-bandeja";
 
 export const dynamic = "force-dynamic";
 
+/*
+  La bandeja y los mensajes por mandar van arriba, antes del recetario.
+
+  Son las dos únicas de esta lista que pueden tener algo esperando. El
+  resto son sitios a los que se va a buscar algo; estas dos vienen a
+  buscarte, y en el teléfono esta página es el único camino hacia ellas.
+*/
 const links = [
+  {
+    href: "/sistema/bandeja",
+    label: "Bandeja",
+    icon: Inbox,
+    description: "Comprobantes que llegaron y esperan pedido",
+    insignia: true,
+  },
+  {
+    href: "/sistema/enviar",
+    label: "Por mandar",
+    icon: Send,
+    description: "Mensajes que preparó la tablet para mandar desde aquí",
+  },
   { href: "/sistema/recetario", label: "Recetario", icon: BookOpen, description: "Fórmulas y elaboración de cada producto" },
   { href: "/sistema/inventario", label: "Inventario", icon: FlaskConical, description: "Materias primas, lotes y listas de compra" },
   { href: "/sistema/diccionario", label: "Diccionario", icon: BookMarked, description: "Qué significa cada palabra del recetario" },
@@ -70,7 +93,7 @@ export default async function MasPage() {
       )}
 
       <ul className="space-y-2">
-        {links.map(({ href, label, icon: Icon, description }) => (
+        {links.map(({ href, label, icon: Icon, description, insignia }) => (
           <li key={href}>
             <Link
               href={href}
@@ -80,7 +103,10 @@ export default async function MasPage() {
                 <Icon className="size-5" />
               </div>
               <div className="flex-1 min-w-0">
-                <p className="font-semibold">{label}</p>
+                <p className="flex items-center gap-2 font-semibold">
+                  {label}
+                  {insignia && <InsigniaDeBandeja />}
+                </p>
                 <p className="text-xs text-muted-foreground truncate">
                   {description}
                 </p>

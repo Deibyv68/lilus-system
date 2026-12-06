@@ -31,10 +31,11 @@ export default async function Compartido({
     archivo?: string;
     tipo?: string;
     bytes?: string;
+    texto?: string;
     error?: string;
   }>;
 }) {
-  const { archivo, tipo, bytes, error } = await searchParams;
+  const { archivo, tipo, bytes, texto, error } = await searchParams;
 
   if (error || !archivo || !tipo) {
     return (
@@ -87,13 +88,14 @@ export default async function Compartido({
     <>
       <PageHeader
         title="¿De qué pedido es?"
-        description="Llegó un comprobante desde otra app. Elige a cuál pertenece."
+        description="Llegó un comprobante desde otra app. Elige a cuál pertenece, o déjalo en la bandeja para hacerlo desde la tablet."
       />
 
       <ElegirPedidoParaComprobante
         archivo={archivo}
         tipo={tipo}
         bytes={Number(bytes ?? 0)}
+        texto={texto}
         pedidos={pedidos.map((p) => ({
           id: p.id,
           orderNumber: p.orderNumber,

@@ -13,6 +13,7 @@ import {
   MessageCircle,
   RefreshCw,
   RotateCcw,
+  Smartphone,
   Trash2,
   Upload,
   X,
@@ -37,6 +38,7 @@ import {
   releerComprobanteAction,
 } from "./revisar-comprobante";
 import { registrarMensajeAction } from "./registrar-mensaje";
+import { useEnviarAlTelefono } from "@/lib/enviar-al-telefono";
 import { LeerQrDelComprobante } from "./leer-qr-comprobante";
 
 export type ComprobanteEnPanel = {
@@ -1012,6 +1014,8 @@ function PedirElResto({
   telefono: string | null;
   telefonoContacto: string | null;
 }) {
+  const { enKiosco, enviando, enviar } = useEnviarAlTelefono();
+
   const mensaje = buildSaldoMessage(pedido, { confirmado, falta });
   const numero = normalizePhoneForWhatsApp(
     pickWhatsAppPhone(telefonoContacto, telefono)
@@ -1019,6 +1023,37 @@ function PedirElResto({
   const url = numero
     ? `https://wa.me/${numero}?text=${encodeURIComponent(mensaje)}`
     : `https://wa.me/?text=${encodeURIComponent(mensaje)}`;
+
+  /*
+    En la tablet, el cobro también sale por el teléfono.
+
+    Es el mismo motivo que en el resto: aquí `wa.me` abre la web de
+    WhatsApp pidiendo un código QR de una cuenta que está en el teléfono.
+    Y de todos los mensajes del sistema, este es el que menos se puede
+    permitir no salir: es el que recupera dinero.
+  */
+  if (enKiosco) {
+    return (
+      <Button
+        type="button"
+        variant="outline"
+        className="w-full"
+        disabled={enviando}
+        onClick={() =>
+          void enviar({
+            texto: mensaje,
+            telefono: numero,
+            orderId,
+            cliente: pedido.customerName,
+            motivo: "cobro",
+          })
+        }
+      >
+        <Smartphone className="size-4" />
+        Pedirle los {formatCurrency(falta)} desde el teléfono
+      </Button>
+    );
+  }
 
   return (
     <Button asChild variant="outline" className="w-full">

@@ -1120,3 +1120,133 @@ model EventoDePedido {
 
   @@index([orderId, createdAt])
 }
+
+// ──────────────────────────────────────────────────────────────────────
+// El puente entre la tablet del mostrador y el teléfono de la empresa
+// ──────────────────────────────────────────────────────────────────────
+//
+// Son dos aparatos con habilidades opuestas. El teléfono tiene WhatsApp,
+// Instagram, el menú de «compartir» de Android y los avisos push. La
+// tablet no tiene nada de eso: es un Chromium en modo kiosco sobre Linux,
+// clavado en /sistema, sin apps y sin servicio de push.
+//
+// Lo que sí tiene la tablet es la pantalla grande y el teclado donde se
+// trabaja todo el día. Así que el reparto es: la tablet decide y el
+// teléfono entrega. Estas dos tablas son el buzón de ida y el de vuelta.
+//
+// Ninguna guarda nada que no se pueda perder: una fila aquí es un recado
+// a medio camino, y las dos se barren a los pocos días.
+
+/// Un comprobante que llegó al teléfono y todavía no es de ningún pedido.
+///
+/// ── Para qué ──
+///
+/// La clienta manda la captura por WhatsApp al teléfono. Compartirla con
+/// LILUS lleva a la pantalla de elegir el pedido, y ahí se acaba el
+/// camino cómodo: elegir entre treinta pedidos en una pantalla de teléfono
+/// con el chat a medias es justo lo que nadie quiere hacer en ese momento.
+///
+/// Con esto se puede aparcar: un toque en «mandar a la bandeja» y la
+/// imagen aparece en la tablet, en grande, para asignarla con calma.
+///
+/// ── Por qué una fila y no el archivo suelto ──
+///
+/// El archivo ya se guarda antes de llegar aquí —eso lo hace
+/// `/api/compartir`, que es el único momento en que existe—. Lo que
+/// faltaba era que alguien se acordara de él. Un archivo sin fila no
+/// aparece en ninguna pantalla: es basura con suerte. La fila es lo que
+/// lo convierte en una tarea pendiente que se ve.
+model ComprobantePendiente {
+  id String @id @default(cuid())
+
+  /// Solo el nombre, como en ComprobanteDePago. Vive en el almacén bajo
+  /// `comprobantes/`, donde lo dejó `/api/compartir`.
+  archivo String
+  tipo    String
+  bytes   Int
+
+  /// El texto que venía con lo compartido, si venía alguno. WhatsApp a
+  /// veces manda el nombre de quien envió la imagen, y eso es media pista
+  /// de a qué pedido pertenece.
+  texto String?
+
+  /// Quién la mandó a la bandeja, por nombre. Son dos personas: saber
+  /// cuál ahorra la pregunta.
+  creadoPor String?
+
+  /// El pedido al que acabó enganchada. Nulo mientras está pendiente, que
+  /// es lo que la bandeja enseña.
+  ///
+  /// No es una relación: cuando se asigna, la prueba de verdad es la fila
+  /// de ComprobanteDePago que se crea. Esto es solo el apunte de que esta
+  /// pendiente ya está resuelta, para que no vuelva a salir y para poder
+  /// mirar atrás si algo salió raro. Se borra con la limpieza.
+  asignadoA String?
+
+  createdAt DateTime @default(now())
+
+  /// La bandeja pide siempre lo mismo: las sin asignar, las nuevas arriba.
+  @@index([asignadoA, createdAt])
+}
+
+/// Un mensaje que la tablet preparó para que el teléfono lo mande.
+///
+/// ── Por qué no lo manda la tablet ──
+///
+/// Porque no puede. En el kiosco, un `wa.me` abre otra pestaña de
+/// Chromium con la web de WhatsApp pidiendo que se escanee un código QR —
+/// y esa cuenta ya está en el teléfono, que es donde está la conversación
+/// con la clienta. Y `navigator.share` no existe sin el menú de Android.
+///
+/// Así que la tablet escribe el mensaje, que es la parte que lleva
+/// trabajo, y el teléfono lo saca. Ahí sí, con un toque: el menú de
+/// compartir de Android, o WhatsApp directo al chat de la clienta.
+///
+/// ── Por qué el push es el aviso y no la entrega ──
+///
+/// El push solo lleva un título y una dirección. El mensaje de verdad se
+/// queda aquí, y el teléfono lo lee al abrir. Si el aviso se pierde —el
+/// teléfono sin datos, la notificación descartada sin mirar— el mensaje
+/// sigue estando, y por eso existe la lista en /sistema/enviar.
+model EnvioPendiente {
+  id String @id @default(cuid())
+
+  /// El mensaje, ya escrito y listo. Puede ir vacío cuando lo único que
+  /// se quiere es abrir el chat de alguien.
+  texto String
+
+  /// Una imagen para adjuntar, si la hay. Vive en el almacén bajo
+  /// `envios/`. Nulo es lo normal: casi todo lo que se manda es texto.
+  archivo String?
+  tipo    String?
+
+  /// El teléfono de la clienta, ya normalizado para `wa.me` (593…). Nulo
+  /// si no lo tenemos: entonces el teléfono ofrece elegir el chat a mano.
+  telefono String?
+
+  /// De qué pedido salió, para poder volver a él. Sin relación a Order a
+  /// propósito: si el pedido se borra, el recado no debe desaparecer a
+  /// media entrega ni impedir el borrado.
+  orderId String?
+
+  /// Para quién es, por nombre. Va en el aviso push, que es lo único que
+  /// se ve antes de abrir.
+  cliente String?
+
+  /// Qué clase de mensaje es: los mismos nombres que usa el historial del
+  /// pedido («estado», «cobro», «enlace»). Sirve para anotarlo cuando se
+  /// manda de verdad.
+  motivo String?
+
+  /// Quién lo preparó en la tablet.
+  creadoPor String?
+
+  /// Cuándo se sacó por fin. Nulo = todavía sin mandar, que es lo que la
+  /// lista enseña arriba.
+  enviadoAt DateTime?
+
+  createdAt DateTime @default(now())
+
+  /// La lista pide los pendientes primero, los nuevos arriba.
+  @@index([enviadoAt, createdAt])
+}

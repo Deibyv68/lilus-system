@@ -10,6 +10,7 @@ import {
   MoreHorizontal,
   PlusCircle,
 } from "lucide-react";
+import { InsigniaDeBandeja } from "@/components/aviso-de-bandeja";
 
 const navItems = [
   {
@@ -35,7 +36,19 @@ const navItems = [
     href: "/sistema/mas",
     label: "Más",
     icon: MoreHorizontal,
+    /*
+      La insignia de la bandeja vive aquí en el teléfono.
+
+      Abajo hay cinco sitios y están ocupados por lo de todos los días.
+      La bandeja no entra, y tampoco debería: en el teléfono casi nunca
+      se usa —compartir ya lleva a elegir el pedido— y lo que hace falta
+      es solo saber que hay algo esperando. El punto rojo sobre «Más»
+      dice eso, y el camino sigue siendo el de dentro.
+    */
+    insignia: true,
     match: (p: string) =>
+      p.startsWith("/sistema/bandeja") ||
+      p.startsWith("/sistema/enviar") ||
       p.startsWith("/sistema/clientes") ||
       p.startsWith("/sistema/envios") ||
       p.startsWith("/sistema/configuracion") ||
@@ -102,7 +115,12 @@ function NavLink({
           : "text-muted-foreground hover:text-foreground"
       )}
     >
-      <Icon className="size-5" />
+      <span className="relative">
+        <Icon className="size-5" />
+        {item.insignia && (
+          <InsigniaDeBandeja className="absolute -right-2.5 -top-1.5" />
+        )}
+      </span>
       <span className="text-3xs font-medium">{item.label}</span>
     </Link>
   );

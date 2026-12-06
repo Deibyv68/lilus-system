@@ -13,7 +13,8 @@ import {
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { registrarMensajeAction } from "./registrar-mensaje";
-import { MessageCircle, Copy, ExternalLink, Share2 } from "lucide-react";
+import { MessageCircle, Copy, ExternalLink, Share2, Smartphone } from "lucide-react";
+import { useEnviarAlTelefono } from "@/lib/enviar-al-telefono";
 import {
   buildStatusMessage,
   buildTrackingUrl,
@@ -40,6 +41,7 @@ export function ShareButton({
   carrierTrackingTemplate: string | null;
 }) {
   const [open, setOpen] = useState(false);
+  const { enKiosco, enviando, enviar } = useEnviarAlTelefono();
 
   const enrichedOrder: ShareableOrder = {
     ...order,
@@ -70,6 +72,29 @@ export function ShareButton({
   }
 
   function clickShare() {
+    /*
+      En la tablet del mostrador este botón no abre WhatsApp: lo manda al
+      teléfono.
+
+      Antes abría `wa.me` en el Chromium del kiosco, que lleva a la web de
+      WhatsApp pidiendo que se escanee un código QR — con la cuenta en el
+      teléfono, en otra habitación. O sea que el botón estaba y no servía.
+
+      Tampoco hace falta el diálogo de «sin teléfono»: haya número o no,
+      el recado sale igual y el chat se elige allá, donde están los chats.
+      El apunte del historial lo pone el teléfono al sacarlo de verdad.
+    */
+    if (enKiosco) {
+      void enviar({
+        texto: message,
+        telefono: waPhone,
+        orderId,
+        cliente: order.customerName,
+        motivo: "estado",
+      });
+      return;
+    }
+
     if (waPhone) {
       // Tiene teléfono → abre WhatsApp directo al chat
       anotar();
@@ -101,13 +126,27 @@ export function ShareButton({
 
   return (
     <>
+      {/*
+        La etiqueta dice lo que va a pasar, y en la tablet lo que pasa es
+        otra cosa. Prometer «avisar al cliente» cuando lo que ocurre es
+        que suena un teléfono en otra habitación sería mentir justo en el
+        sitio que se toca.
+      */}
       <Button
         type="button"
         className="w-full bg-green-600 hover:bg-green-700 text-white"
         onClick={clickShare}
+        disabled={enviando}
       >
-        <Share2 className="size-4" />
-        {statusShareLabel(status)}
+        {enKiosco ? (
+          <>
+            <Smartphone className="size-4" /> Enviar al teléfono
+          </>
+        ) : (
+          <>
+            <Share2 className="size-4" /> {statusShareLabel(status)}
+          </>
+        )}
       </Button>
 
       {/* Dialog solo aparece si no hay teléfono guardado */}

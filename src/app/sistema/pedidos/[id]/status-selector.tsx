@@ -33,6 +33,7 @@ import {
   pickWhatsAppPhone,
   type ShareableOrder,
 } from "@/lib/share-message";
+import { useEnviarAlTelefono } from "@/lib/enviar-al-telefono";
 
 const OPTIONS = [
   { value: "PENDING", label: "Pendiente" },
@@ -82,6 +83,7 @@ export function StatusSelector({
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
+  const { enKiosco, enviar } = useEnviarAlTelefono();
   const [shipDialogOpen, setShipDialogOpen] = useState(false);
   const [cobroDialogOpen, setCobroDialogOpen] = useState(false);
   const [tracking, setTracking] = useState(existingTracking ?? "");
@@ -125,14 +127,38 @@ export function StatusSelector({
       ? `https://wa.me/${numero}?text=${encodeURIComponent(mensaje)}`
       : `https://wa.me/?text=${encodeURIComponent(mensaje)}`;
 
+    /*
+      En la tablet, «avisar» es mandarlo al teléfono.
+
+      Lo demás no cambia: se sigue ofreciendo en un aviso con botón y no
+      se manda nada solo, por lo mismo de siempre — hay veces que se
+      corrige un estado mal puesto y no hay nada que contar.
+
+      El apunte del historial no se pone aquí cuando va por el teléfono:
+      lo pone el teléfono al sacarlo. Entre una cosa y otra pueden pasar
+      diez minutos, y anotar «mensaje preparado» antes de que exista
+      sería anotar algo que aún puede no pasar.
+    */
     toast.success("Estado actualizado", {
-      description: numero
-        ? "¿Le avisas al cliente?"
-        : "Sin teléfono guardado: se abrirá WhatsApp para elegir el chat.",
+      description: enKiosco
+        ? "¿Le avisas? El mensaje saldrá desde el teléfono."
+        : numero
+          ? "¿Le avisas al cliente?"
+          : "Sin teléfono guardado: se abrirá WhatsApp para elegir el chat.",
       duration: 12000,
       action: {
-        label: "Avisar",
+        label: enKiosco ? "Al teléfono" : "Avisar",
         onClick: () => {
+          if (enKiosco) {
+            void enviar({
+              texto: mensaje,
+              telefono: numero,
+              orderId: id,
+              cliente: pedido.customerName,
+              motivo: "estado",
+            });
+            return;
+          }
           /* Ver la nota de `share-button.tsx`: primero el apunte, sin
              esperarlo, y después la ventana. */
           void registrarMensajeAction(id, "estado");

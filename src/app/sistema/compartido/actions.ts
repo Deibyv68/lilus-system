@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/guard";
 import { anotarArchivoGuardado } from "@/lib/anotar-comprobante";
+import { mandarALaBandeja } from "@/lib/bandeja";
 
 /**
  * Enganchar al pedido elegido el comprobante que llegó al compartir.
@@ -62,4 +63,56 @@ export async function engancharCompartidoAction(
     el pedido que acaba de elegir.
   */
   redirect(`/sistema/pedidos/${pedido.id}`);
+}
+
+/**
+ * La otra salida: aparcarlo en la bandeja y elegir el pedido después.
+ *
+ * ── Por qué hace falta una segunda salida ──
+ *
+ * Porque la primera se hace con el teléfono en la mano y el chat de la
+ * clienta a medio leer detrás. Elegir entre treinta pedidos ahí es la
+ * parte mala de un camino que por lo demás funciona: hay que leer nombres
+ * pequeños, desplazarse, y no equivocarse.
+ *
+ * Con esto, el teléfono hace solo lo que solo el teléfono puede hacer
+ * —recibir la imagen— y la tablet del mostrador hace el resto, en
+ * grande y con teclado para buscar.
+ *
+ * ── Qué no cambia ──
+ *
+ * El archivo no se mueve ni se vuelve a guardar: sigue donde lo dejó
+ * `/api/compartir`. Lo único que se crea es la fila que lo hace visible.
+ */
+export async function mandarALaBandejaAction(
+  archivo: string,
+  tipo: string,
+  bytes: number,
+  texto?: string
+) {
+  const usuario = await requireUser();
+
+  if (!NOMBRE_VALIDO.test(archivo)) {
+    return { ok: false as const, error: "Ese archivo no se puede usar" };
+  }
+
+  await mandarALaBandeja({
+    archivo,
+    tipo,
+    bytes: Number.isFinite(bytes) ? bytes : 0,
+    texto,
+    creadoPor: usuario.name,
+  });
+
+  revalidatePath("/sistema/bandeja");
+  revalidatePath("/sistema");
+
+  /*
+    Se va a la bandeja, no a los pedidos.
+
+    Es la única confirmación honesta de que llegó: se ve la imagen
+    sentada ahí, esperando. Y si quien compartió está en la tablet —que
+    también puede pasar— ya está donde tenía que ir.
+  */
+  redirect("/sistema/bandeja");
 }

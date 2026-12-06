@@ -1,10 +1,11 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Check, Copy, Link2, MessageCircle } from "lucide-react";
+import { Check, Copy, Link2, MessageCircle, Smartphone } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { crearEnlaceDePedidoAction, type EnlaceCreado } from "./enlace";
+import { useEnviarAlTelefono } from "@/lib/enviar-al-telefono";
 
 /**
  * «Que lo llene ella» — el botón que genera el enlace y lo deja listo
@@ -35,6 +36,7 @@ export function BotonEnlace({
   const [enlace, setEnlace] = useState<EnlaceCreado | null>(null);
   const [copiado, setCopiado] = useState(false);
   const [creando, empezar] = useTransition();
+  const { enKiosco, enviando, enviar } = useEnviarAlTelefono();
 
   function crear() {
     empezar(async () => {
@@ -111,16 +113,33 @@ export function BotonEnlace({
               clienta en el formulario — el paso del cliente puede venir
               después. Dejar que WhatsApp pregunte a quién es más rápido
               que obligar a rellenar el teléfono aquí primero.
+
+              En la tablet el recado va al teléfono y la pregunta se hace
+              allá, que es donde está la conversación abierta de verdad.
+              Sin pedido al que colgarlo: todavía no existe — eso es lo
+              que el enlace viene a crear.
             */}
-            <Button asChild variant="outline" size="sm">
-              <a
-                href={`https://wa.me/?text=${encodeURIComponent(mensaje)}`}
-                target="_blank"
-                rel="noreferrer"
+            {enKiosco ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={enviando}
+                onClick={() => void enviar({ texto: mensaje, motivo: "enlace" })}
               >
-                <MessageCircle className="size-3.5" /> Mandar por WhatsApp
-              </a>
-            </Button>
+                <Smartphone className="size-3.5" /> Enviar al teléfono
+              </Button>
+            ) : (
+              <Button asChild variant="outline" size="sm">
+                <a
+                  href={`https://wa.me/?text=${encodeURIComponent(mensaje)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <MessageCircle className="size-3.5" /> Mandar por WhatsApp
+                </a>
+              </Button>
+            )}
           </div>
 
           <p className="text-2xs text-muted-foreground">

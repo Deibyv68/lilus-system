@@ -10,6 +10,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Phone, MessageCircle, Mail, IdCard, ShoppingBag } from "lucide-react";
+import { AbrirChat } from "./abrir-chat";
 
 export const dynamic = "force-dynamic";
 
@@ -61,14 +62,7 @@ export default async function CustomersPage() {
                   )}
                   {c.contactPhone && c.contactPhone !== c.phone && (
                     <DataRow icon={MessageCircle} label="WhatsApp">
-                      <a
-                        href={`https://wa.me/593${c.contactPhone.replace(/^0/, "")}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-primary tabular-nums"
-                      >
-                        {c.contactPhone}
-                      </a>
+                      <AbrirChat numero={c.contactPhone} cliente={c.name} />
                     </DataRow>
                   )}
                   {c.cedula && (
