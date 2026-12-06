@@ -12,7 +12,13 @@ import {
   asignarPendiente,
   descartarPendiente,
 } from "../src/lib/bandeja";
-import { crearEnvio, envioPorId, marcarEnviado, enviosSinMandar } from "../src/lib/envios-al-telefono";
+import {
+  crearEnvio,
+  envioPorId,
+  marcarEnviado,
+  enviosSinMandar,
+  avisoDeEnvio,
+} from "../src/lib/envios-al-telefono";
 
 let fallos = 0;
 function igual(que: string, dio: unknown, esperado: unknown) {
@@ -25,6 +31,19 @@ function igual(que: string, dio: unknown, esperado: unknown) {
 
 async function main() {
   const antesBandeja = await prisma.comprobantePendiente.count();
+  /*
+    Dos cuentas y no una, y la diferencia importa.
+
+    `antesBandeja` son todas las filas, asignadas incluidas, y es la que
+    sirve para demostrar al final que no quedó basura. `antesSinAsignar`
+    son las que de verdad esperan pedido, que es lo que cuenta el
+    resumen. Comparar una con la otra solo funciona mientras no haya
+    ninguna asignada en la base — o sea, hasta el primer comprobante que
+    alguien asigne de verdad.
+  */
+  const antesSinAsignar = await prisma.comprobantePendiente.count({
+    where: { asignadoA: null },
+  });
   const antesEnvios = await prisma.envioPendiente.count();
   const antesComprobantes = await prisma.comprobanteDePago.count();
 
@@ -60,7 +79,7 @@ async function main() {
   igual("el texto llega limpio", lista.find((x) => x.id === p1.id)?.texto, "Pago de Mar\u00eda");
 
   const resumen = await resumenDeBandeja();
-  igual("el resumen la cuenta", resumen.pendientes, antesBandeja + 1);
+  igual("el resumen la cuenta", resumen.pendientes, antesSinAsignar + 1);
   igual("...y trae fecha de la \u00faltima", typeof resumen.ultima, "string");
 
   // Asignarla crea el comprobante de verdad
@@ -137,6 +156,78 @@ async function main() {
   // Un env\u00edo sin texto (el caso de \u00absolo abre el chat\u00bb)
   const e2 = await crearEnvio({ texto: "", telefono: "593987654321", cliente: "Ana" });
   igual("un env\u00edo sin texto se acepta", (await envioPorId(e2.id))?.texto, "");
+
+  /*
+    ── El aviso que le llega al teléfono ──
+
+    Esto no toca la base: son decisiones sobre un texto. Pero son las que
+    deciden si el aviso llega con el botón que lleva al chat en un toque,
+    o si llega sin él — y las dos cosas se ven igual desde aquí, así que
+    se comprueban.
+  */
+  console.log("\n── el aviso del teléfono ──");
+
+  const mensaje = "Hola Carmen 👋\nTu pedido ya salió.\nGracias!";
+
+  const aviso = avisoDeEnvio("abc123", {
+    texto: mensaje,
+    telefono: "593991234567",
+    cliente: "Carmen Loor Vélez",
+  });
+  igual(
+    "el cuerpo salta el saludo y dice para quién es",
+    aviso.cuerpo,
+    "Para Carmen Loor Vélez · Tu pedido ya salió."
+  );
+  igual("salen dos botones, con el nombre de pila", aviso.acciones, [
+    { accion: "whatsapp", titulo: "WhatsApp a Carmen" },
+    { accion: "otra", titulo: "Otra app" },
+  ]);
+  igual(
+    "el botón lleva al chat con el texto escrito",
+    aviso.extra?.wa,
+    `https://wa.me/593991234567?text=${encodeURIComponent(mensaje)}`
+  );
+  igual(
+    "y la ruta donde apuntar que salió",
+    aviso.extra?.sacado,
+    "/api/envio/abc123/sacado"
+  );
+  igual(
+    "al tocar el aviso se abre la pantalla del recado",
+    aviso.url,
+    "/sistema/enviar/abc123"
+  );
+
+  igual(
+    "sin número guardado no se ofrece el atajo",
+    avisoDeEnvio("x", { texto: "Hola", cliente: "Rosa" }).acciones,
+    undefined
+  );
+  igual(
+    "sin nombre, el botón lo dice de forma genérica",
+    avisoDeEnvio("x", { texto: "Hola", telefono: "593990000000" }).acciones?.[0]
+      ?.titulo,
+    "WhatsApp al cliente"
+  );
+  igual(
+    "sin texto, el enlace abre el chat sin escribir nada",
+    avisoDeEnvio("x", { texto: "", telefono: "593990000000", cliente: "Ana" })
+      .extra?.wa,
+    "https://wa.me/593990000000"
+  );
+  /*
+    Un mensaje enorme no cabe dentro de un push junto con su dirección de
+    WhatsApp, y pasarse del tamaño no da error: el aviso simplemente no
+    llega. Así que pierde los botones y conserva el aviso.
+  */
+  const gordo = avisoDeEnvio("x", {
+    texto: "á".repeat(2000),
+    telefono: "593990000000",
+    cliente: "Rosa",
+  });
+  igual("un mensaje que no cabe pierde los botones", gordo.acciones, undefined);
+  igual("…pero el aviso sigue saliendo", gordo.url, "/sistema/enviar/x");
 
   // ── Limpiar lo que hemos hecho ──
   console.log("\n── limpieza de la prueba ──");

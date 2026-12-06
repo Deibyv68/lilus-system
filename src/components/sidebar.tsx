@@ -23,7 +23,6 @@ import {
   LogOut,
   UserCog,
   Inbox,
-  Send,
 } from "lucide-react";
 import { logoutAction } from "@/app/login/actions";
 import { InsigniaDeBandeja } from "@/components/aviso-de-bandeja";
@@ -55,7 +54,19 @@ const nav = [
   { href: "/sistema/etiquetas", label: "Imprimir etiquetas", icon: Printer },
   { href: "/sistema/clientes", label: "Clientes", icon: Users },
   { href: "/sistema/mensajes", label: "Mensajes", icon: Mail },
-  { href: "/sistema/enviar", label: "Por mandar", icon: Send },
+  /*
+    «Por mandar» (/sistema/enviar) no está en esta lista a propósito, y vive
+    solo en /sistema/mas.
+
+    Es una pantalla de teléfono: lo único que se hace ahí es sacar un
+    mensaje por WhatsApp, y eso en un escritorio no se puede hacer. Puesta
+    aquí era una entrada fija que nunca se tocaba desde el sitio donde se
+    veía — y la barra lateral ya tiene quince.
+
+    Y sobre todo, no es el camino: el camino es la notificación en el
+    teléfono, que lleva al mensaje concreto. Esa lista es el suelo, para
+    cuando el aviso se perdió, y un suelo no necesita estar a la vista.
+  */
   { href: "/sistema/envios", label: "Envíos", icon: Truck },
   { href: "/sistema/configuracion", label: "Configuración", icon: Settings },
 ];

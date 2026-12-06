@@ -71,6 +71,24 @@ export type AvisoPush = {
    * notificaciones idénticas si nadie las tocó.
    */
   grupo?: string;
+  /**
+   * Botones dentro de la notificación. Android enseña dos; de ahí para
+   * arriba los descarta en silencio, así que no se mandan más.
+   *
+   * `accion` es el nombre con el que el trabajador de servicio reconoce
+   * cuál se tocó, y tiene que coincidir con lo que `sw.js` espera.
+   */
+  acciones?: { accion: string; titulo: string }[];
+  /**
+   * Datos que el trabajador de servicio necesita para actuar sin abrir el
+   * panel: una dirección a la que llevar, una a la que avisar.
+   *
+   * Va dentro de la carga cifrada, igual que el resto: el servicio de push
+   * de Google mueve el sobre pero no puede leerlo. Aun así, aquí se pone
+   * lo justo — lo que no quepa en una notificación se queda en la base y se
+   * lee al abrir la pantalla.
+   */
+  extra?: Record<string, string>;
 };
 
 /**
@@ -93,7 +111,22 @@ export async function avisarPorPush(aviso: AvisoPush): Promise<number> {
     cuerpo: aviso.cuerpo,
     url: aviso.url ?? "/sistema/pedidos",
     grupo: aviso.grupo ?? "lilus",
+    ...(aviso.acciones?.length
+      ? { acciones: aviso.acciones.slice(0, 2) }
+      : null),
+    ...(aviso.extra ? { extra: aviso.extra } : null),
   });
+
+  /*
+    El tope de un mensaje push son 4 KB, y pasarse no da un error claro:
+    el servicio lo rechaza y el aviso no llega. Como lo que puede crecer
+    aquí es siempre un extra —un texto de WhatsApp dentro de una
+    dirección— se avisa en el log y se sigue: el que lo mandó ya decidió
+    que caber era su problema y tiene su propio recorte.
+  */
+  if (Buffer.byteLength(carga, "utf8") > 3800) {
+    console.warn("[push] La carga va muy justa de tamaño:", carga.length);
+  }
 
   /*
     En paralelo y sin cortar en el primer fallo: que el celular de una

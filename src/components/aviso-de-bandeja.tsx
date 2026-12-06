@@ -29,9 +29,13 @@ import { useKiosco } from "@/lib/kiosco";
  * ── Cómo avisa ──
  *
  * Preguntando. Cada diez segundos, mientras la pantalla esté a la vista.
- * Si el número subió, salta un toast con un botón para ir; y la insignia
- * del menú queda puesta hasta que la bandeja se vacíe, que es lo que
- * aguanta el caso de que nadie estuviera mirando cuando cantó.
+ * Cuando entra algo nuevo, en la tablet se abre el emergente que trae el
+ * comprobante y el buscador de pedidos dentro (`EmergenteDeBandeja`), y
+ * en los demás aparatos salta un toast con un botón para ir.
+ *
+ * La insignia del menú queda puesta en los dos casos hasta que la bandeja
+ * se vacíe. Eso es el suelo: aguanta el caso de que nadie estuviera
+ * delante cuando cantó, que es justo el caso en el que se perdería.
  *
  * ── Por qué la fecha y no solo el número ──
  *
@@ -47,12 +51,22 @@ type Bandeja = {
   comprobarYa: () => void;
   /** Para corregir la cuenta desde quien la sabe mejor. */
   ponerCuenta: (n: number) => void;
+  /**
+   * Sube de uno cada vez que se detecta una llegada. Lo mira el emergente
+   * de la tablet, que es quien convierte eso en una pantalla.
+   *
+   * Un contador y no un booleano porque lo que hace falta es «pasó otra
+   * vez», y un booleano que ya estaba en `true` no dice eso: dos
+   * comprobantes seguidos abrirían un solo emergente.
+   */
+  llamada: number;
 };
 
 const Contexto = createContext<Bandeja>({
   pendientes: 0,
   comprobarYa: () => {},
   ponerCuenta: () => {},
+  llamada: 0,
 });
 
 /** La insignia del menú lee de aquí. */
@@ -84,6 +98,7 @@ export function ProveedorDeBandeja({
   children: React.ReactNode;
 }) {
   const [pendientes, setPendientes] = useState(inicial);
+  const [llamada, setLlamada] = useState(0);
   const enKiosco = useKiosco();
   const router = useRouter();
   const pathname = usePathname();
@@ -144,14 +159,35 @@ export function ProveedorDeBandeja({
     ultimaVista.current = datos.ultima;
 
     /*
-      Si ya estás en la bandeja, no se te avisa de lo que tienes delante:
-      se recarga la lista y aparece. Un toast encima diciendo que ha
-      llegado lo que acabas de ver aparecer es ruido.
+      Si ya estás en la bandeja, la lista de detrás se recarga para que el
+      nuevo aparezca en ella. En la tablet eso no sustituye al emergente
+      —sigue saliendo— porque el emergente es el que trae el comprobante
+      ya elegido y el buscador abierto; la lista solo queda al día para
+      cuando se cierre.
     */
-    if (enLaBandeja.current) {
-      router.refresh();
+    if (enLaBandeja.current) router.refresh();
+
+    /*
+      Dos avisos distintos para dos aparatos distintos.
+
+      En la tablet se abre un emergente que ocupa la pantalla y trae
+      dentro el comprobante y el buscador de pedidos: ahí nadie está
+      «usando el panel para otra cosa», la tablet existe para esto, y lo
+      que llega hay que resolverlo ahora. Un toast en una esquina de una
+      pantalla que nadie mira de cerca se iría solo sin que nadie lo
+      hubiera visto.
+
+      En el teléfono y en el escritorio, un toast. Ahí sí se está haciendo
+      otra cosa —y en el teléfono lo normal es que seas tú quien acaba de
+      mandarlo— así que una pantalla que se planta encima sería un
+      secuestro.
+    */
+    if (enKiosco) {
+      setLlamada((n) => n + 1);
       return;
     }
+
+    if (enLaBandeja.current) return;
 
     toast.success("Nuevo comprobante recibido", {
       description: "Está en la bandeja, esperando pedido.",
@@ -161,7 +197,7 @@ export function ProveedorDeBandeja({
         onClick: () => router.push("/sistema/bandeja"),
       },
     });
-  }, [router]);
+  }, [router, enKiosco]);
 
   useEffect(() => {
     const cada = enKiosco ? CADA_EN_TABLET : CADA_EN_LO_DEMAS;
@@ -209,6 +245,7 @@ export function ProveedorDeBandeja({
         pendientes,
         comprobarYa: () => void comprobar(),
         ponerCuenta: setPendientes,
+        llamada,
       }}
     >
       {children}

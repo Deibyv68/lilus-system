@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { prisma } from "./prisma";
 import { guardar, leer, borrar } from "./almacen";
-import { avisarPorPush } from "./avisos-push";
+import { avisarPorPush, type AvisoPush } from "./avisos-push";
 
 /**
  * Mensajes que la tablet prepara y el teléfono manda.
@@ -21,13 +21,17 @@ import { avisarPorPush } from "./avisos-push";
  *
  * ── Qué viaja y qué no ──
  *
- * El push lleva un título, dos líneas y una dirección. Nada más: el
- * mensaje entero se queda en la base y el teléfono lo lee al abrir.
+ * El recado entero vive en la base; el push es solo el aviso. Eso es a
+ * propósito: un aviso se pierde —el teléfono sin datos, la notificación
+ * barrida sin mirar— y si el mensaje existiera únicamente dentro del
+ * aviso, se perdería con él. Guardado, lo único que se pierde es el
+ * atajo, y para eso está la lista de /sistema/enviar.
  *
- * Eso es a propósito. Un aviso se pierde —el teléfono sin datos, la
- * notificación barrida sin mirar— y si el mensaje viajara dentro, se
- * perdería con él. Guardado, lo único que se pierde es el aviso, y para
- * eso está la lista de /sistema/enviar.
+ * La excepción es el botón de WhatsApp de la propia notificación, que sí
+ * lleva el texto dentro, armado como dirección de `wa.me`. No tiene otra
+ * forma de funcionar: el trabajador de servicio no puede leer la base, y
+ * si tuviera que preguntar antes de abrir WhatsApp ya no sería un toque.
+ * Es una copia del mensaje, no la fuente; la fuente sigue en la base.
  */
 
 /**
@@ -126,6 +130,111 @@ function aEnvio(f: {
 }
 
 /**
+ * El aviso que se le manda al teléfono por un recado.
+ *
+ * Aparte de `crearEnvio` porque es lo único de aquí que se puede
+ * comprobar sin tocar la base ni mandar nada: son todo decisiones sobre
+ * un texto —qué entra en las dos líneas, si el botón de WhatsApp cabe— y
+ * son justo las que se rompen en silencio.
+ */
+export function avisoDeEnvio(
+  id: string,
+  p: { texto: string; telefono?: string | null; cliente?: string | null }
+): AvisoPush {
+  /*
+    El cuerpo del aviso es un adelanto, no el mensaje.
+
+    Caben dos líneas en una notificación de Android, así que se pone para
+    quién es y por dónde empieza — lo justo para saber si hay que sacarlo
+    ahora o después de comer. La primera línea del mensaje suele ser el
+    saludo, que no dice nada, así que se salta lo que esté en blanco.
+  */
+  const adelanto =
+    p.texto
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean)[1] ?? p.texto.trim().split("\n")[0] ?? "";
+
+  const cuerpo = [
+    p.cliente ? `Para ${p.cliente}` : "Sin destinatario guardado",
+    adelanto.slice(0, 90),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  /*
+    Los botones de la notificación: el atajo que convierte esto en un toque.
+
+    ── Por qué hace falta un atajo ──
+
+    El camino largo es: suena el aviso, se toca, abre la pantalla del
+    recado, se toca «WhatsApp al cliente», abre el chat. Tres toques y dos
+    pantallas para mandar un mensaje que ya estaba escrito.
+
+    Lo que la gente espera al tocar un aviso es que el aviso ya sepa qué
+    quería. Y casi siempre sí lo sabe: hay un número guardado y el mensaje
+    va a WhatsApp. Ese caso cabe en un botón, y desde la pantalla de
+    bloqueo lleva al chat correcto con el texto puesto.
+
+    ── Por qué la dirección se arma aquí y no en el teléfono ──
+
+    Porque el trabajador de servicio no puede consultar la base: vive
+    fuera de la página y lo único que tiene es lo que venga en el sobre.
+    Si tuviera que pedir el recado antes de abrir WhatsApp, abriría una
+    ventana en medio —que es justo la pantalla que estamos evitando— o
+    haría una consulta que puede fallar sin red.
+
+    ── Y lo que no cabe ──
+
+    Un mensaje muy largo dentro de una dirección puede pasarse de los 4 KB
+    que admite un push, y pasarse significa que el aviso no llega. Así que
+    se mide: si no cabe, se manda el aviso de siempre, sin botones, y el
+    teléfono abre la pantalla donde el mensaje entero está guardado. Un
+    toque más, pero llega.
+  */
+  const hayTexto = p.texto.trim().length > 0;
+  const wa = p.telefono
+    ? `https://wa.me/${p.telefono}${hayTexto ? `?text=${encodeURIComponent(p.texto)}` : ""}`
+    : null;
+
+  const extra =
+    wa && Buffer.byteLength(wa, "utf8") < 3400
+      ? { wa, sacado: `/api/envio/${id}/sacado` }
+      : undefined;
+
+  /* «WhatsApp a Carmen» cabe en un botón de Android; el nombre completo
+     no, y recortado a la mitad se lee peor que sin nombre. */
+  const nombreCorto = p.cliente?.trim().split(/\s+/)[0] ?? null;
+
+  return {
+    titulo: "📤 Mensaje listo para enviar",
+    cuerpo,
+    url: `/sistema/enviar/${id}`,
+    acciones: extra
+      ? [
+          {
+            accion: "whatsapp",
+            titulo: nombreCorto
+              ? `WhatsApp a ${nombreCorto}`
+              : "WhatsApp al cliente",
+          },
+          { accion: "otra", titulo: "Otra app" },
+        ]
+      : undefined,
+    extra,
+    /*
+      Grupo propio por recado, y no uno común.
+
+      Dos avisos con la misma etiqueta se reemplazan. Para tres ventas
+      seguidas eso está bien —con ver que hay ventas basta— pero aquí
+      cada aviso es un mensaje distinto que hay que sacar, y uno tapando
+      al otro es un mensaje que no sale.
+    */
+    grupo: `enviar-${id}`,
+  };
+}
+
+/**
  * Dejar un mensaje para que el teléfono lo mande, y avisarle.
  *
  * El aviso sale por Web Push y solo por ahí. No va también por Firebase
@@ -160,42 +269,8 @@ export async function crearEnvio(p: {
     select: { id: true },
   });
 
-  /*
-    El cuerpo del aviso es un adelanto, no el mensaje.
-
-    Caben dos líneas en una notificación de Android, así que se pone para
-    quién es y por dónde empieza — lo justo para saber si hay que sacarlo
-    ahora o después de comer. La primera línea del mensaje suele ser el
-    saludo, que no dice nada, así que se salta lo que esté en blanco.
-  */
-  const adelanto =
-    p.texto
-      .split("\n")
-      .map((l) => l.trim())
-      .filter(Boolean)[1] ?? p.texto.trim().split("\n")[0] ?? "";
-
-  const cuerpo = [
-    p.cliente ? `Para ${p.cliente}` : "Sin destinatario guardado",
-    adelanto.slice(0, 90),
-  ]
-    .filter(Boolean)
-    .join(" · ");
-
   try {
-    await avisarPorPush({
-      titulo: "📤 Mensaje listo para enviar",
-      cuerpo,
-      url: `/sistema/enviar/${fila.id}`,
-      /*
-        Grupo propio por recado, y no uno común.
-
-        Dos avisos con la misma etiqueta se reemplazan. Para tres ventas
-        seguidas eso está bien —con ver que hay ventas basta— pero aquí
-        cada aviso es un mensaje distinto que hay que sacar, y uno
-        tapando al otro es un mensaje que no sale.
-      */
-      grupo: `enviar-${fila.id}`,
-    });
+    await avisarPorPush(avisoDeEnvio(fila.id, p));
   } catch (e) {
     console.error("[enviar] No se pudo avisar al teléfono:", e);
   }
