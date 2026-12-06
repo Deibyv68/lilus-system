@@ -18,7 +18,7 @@ export function MobileHeader() {
             <h1 className="text-lg font-black tracking-tight leading-none">
               LILUS
             </h1>
-            <p className="text-[9px] italic text-muted-foreground mt-0.5 leading-none">
+            <p className="text-[0.5625rem] italic text-muted-foreground mt-0.5 leading-none">
               Ilumina tu belleza
             </p>
           </div>

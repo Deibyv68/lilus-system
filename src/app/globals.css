@@ -13,6 +13,30 @@
  */
 @custom-variant tablet (@media (width >= 48rem) and (height >= 37.5rem));
 
+/*
+  La tablet DE VERDAD: pantalla mediana, se toca con el dedo y no hay
+  ratón. Es la condición del modo tablet (ver «Modo tablet» más abajo);
+  esta variante existe para que una pantalla pueda pedir algo suyo en la
+  tablet —`tactil:grid-cols-2`— con el mismo corte exacto, y no con uno
+  parecido escrito a mano.
+
+  Convive con `tablet` de arriba, que solo mira el tamaño, y no se
+  fusionan a propósito: `tablet:` ya está puesto en una treintena de
+  sitios del recetario, el inventario y los costos, y ahí sí se quiere
+  que valga también en el escritorio.
+*/
+@custom-variant tactil {
+  @media (pointer: coarse) and (hover: none) and (width >= 48rem) and (height >= 37.5rem) {
+    @slot;
+  }
+  /* El mismo interruptor manual que el modo tablet, para que probar con
+     `data-tablet` encienda también lo que se pida con esta variante. */
+  html[data-tablet] & {
+    @slot;
+  }
+}
+
+
 :root {
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
@@ -199,26 +223,287 @@
 }
 
 /**
- * Modo lectura: recetario, diccionario e inventario en una tablet.
+ * ──────────────────────────────────────────────────────────────
+ * Modo tablet: el panel entero a un solo tamaño
+ * ──────────────────────────────────────────────────────────────
  *
- * Son las secciones que se leen de pie y a un brazo de distancia, con las
- * manos ocupadas. Agrandar la raíz sube de una vez todo lo que está en
- * rem —letra, espacios, iconos, botones— así que la pantalla crece
+ * El panel se trabaja de pie, en una tablet táctil de 1280×800 con
+ * Chromium en kiosco, a un brazo de distancia y con las manos ocupadas.
+ * Ahí hace falta agrandarlo todo.
+ *
+ * ── Qué estaba mal ──
+ *
+ * Esto lo pedía `.modo-lectura`, y solo lo encendían cuatro secciones:
+ * recetario, diccionario, inventario y audiovisual. En la tablet el
+ * inventario se veía a 20 px y el inicio y los pedidos a 16: la misma
+ * app con dos tamaños según la sección, y la vista reenfocando cada vez
+ * que se cambiaba de pantalla.
+ *
+ * Ahora el tamaño lo decide el DISPOSITIVO y no la página. Subir la raíz
+ * sube de una vez todo lo que está en rem —letra, espacios, iconos,
+ * botones, el ancho de la barra lateral— así que la pantalla crece
  * entera y en proporción, en vez de quedar con títulos enormes sobre una
  * maqueta de teléfono.
  *
- * Va sobre <html> y no sobre el contenedor porque rem se mide contra la
- * raíz: puesto más abajo no escalaría nada. El :has() deja que lo pida
- * una sección de adentro sin que el layout de arriba tenga que saber en
- * qué página estamos.
+ * Va sobre <html> porque rem se mide contra la raíz: puesto más abajo no
+ * escalaría nada.
  *
- * Las media queries miden rem contra el tamaño inicial de la raíz, no
- * contra este, así que los cortes de pantalla no se mueven.
+ * ── Tres medidas y un solo sitio donde se deciden ──
+ *
+ * La condición «esto es la tablet» aparece UNA vez, y lo único que hace
+ * es mover tres variables. Las reglas de más abajo las leen sin volver a
+ * preguntar en qué dispositivo están. Escrita de la otra manera —cada
+ * regla dentro de su propia media query— la condición quedaba copiada
+ * media docena de veces, y una condición copiada se desincroniza.
+ *
+ * Los valores por defecto son los de siempre:
+ *
+ *   --raiz-panel    el tamaño base del panel. `1rem` EN LA RAÍZ es el
+ *                   tamaño que haya puesto el navegador (ahí rem mide
+ *                   contra el valor inicial, no contra sí mismo), así
+ *                   que por defecto esto no impone nada.
+ *   --raiz-lectura  el de las secciones de `.modo-lectura`. En la
+ *                   tablet vale lo mismo que --raiz-panel, a propósito.
+ *   --toque         el mínimo de los controles que se tocan. 0 = sin
+ *                   mínimo.
  */
+:root {
+  --raiz-panel: 1rem;
+  --raiz-lectura: 1rem;
+  --toque: 0px;
+}
+
+/*
+  Pantalla mediana y alta, con ratón o sin él: las cuatro secciones de
+  lectura se quedan a 20 px, EXACTAMENTE como estaban antes de todo
+  esto.
+
+  Este bloque existe solo para no cambiar el escritorio, que no era el
+  encargo. En un monitor a 60 cm no hace falta, y seguramente convendría
+  igualarlo a 16 como el resto del panel: para eso basta con borrar este
+  bloque, sin tocar nada más.
+*/
 @media (width >= 48rem) and (height >= 37.5rem) {
-  html:has(.modo-lectura) {
-    font-size: 20px;
+  :root {
+    --raiz-lectura: 1.25rem;
   }
+}
+
+/**
+ * ── La tablet, deducida del dispositivo ──
+ *
+ * `pointer: coarse` y `hover: none`: se toca con el dedo y no hay ratón.
+ * Un portátil con pantalla táctil declara `fine` y `hover`, porque su
+ * puntero principal sigue siendo el ratón, así que se queda como está.
+ *
+ * `width >= 48rem`: no es un teléfono.
+ *
+ * `height >= 37.5rem`: tampoco es un teléfono ACOSTADO. Uno apaisado
+ * mide 844 px de ancho y pasaría el corte de ancho, pero tiene 390 de
+ * alto, y agrandarle la letra ahí es justo lo contrario de lo que se
+ * busca. La tablet en vertical mide 800×1280 y pasa las dos.
+ *
+ * Las media queries miden rem contra el tamaño inicial de la raíz y no
+ * contra este, así que ningún corte de pantalla se mueve al cambiarla.
+ * Tampoco los de Tailwind: en horizontal la tablet sigue siendo «lg» y
+ * lleva barra lateral, y en vertical cae por debajo y sale la de abajo.
+ */
+@media (pointer: coarse) and (hover: none) and (width >= 48rem) and (height >= 37.5rem) {
+  :root {
+    --raiz-panel: 1.25rem; /* 20 px */
+    /*
+      En la tablet, `.modo-lectura` NO suma nada: el inventario y el
+      recetario miden exactamente lo mismo que el inicio y los pedidos.
+
+      Es el punto de todo esto. La clase sigue existiendo —marca cuáles
+      son las secciones que se leen de pie— pero ya no decide el tamaño,
+      porque eso ahora lo decide el dispositivo. Un empujón aunque fuera
+      del 10 % se ve, y volvería a dejar la app con dos tamaños según la
+      sección, que era el problema.
+
+      `var(--raiz-panel)` y no `1.25rem` repetido, para que no puedan
+      separarse por descuido. Si algún día se quiere que estas cuatro
+      vayan un poco más grandes, este es el único número que hay que
+      tocar.
+    */
+    --raiz-lectura: var(--raiz-panel);
+    --toque: 44px;
+  }
+}
+
+/**
+ * ── La tablet, declarada a mano ──
+ *
+ * `data-tablet` en el <html> enciende lo mismo sin preguntar nada. Está
+ * por dos razones, y las dos son prácticas:
+ *
+ * 1. PARA PROBARLO. La emulación táctil de DevTools NO enciende
+ *    `pointer: coarse` por encima de 768 px de ancho: a 1280×800 pone
+ *    `maxTouchPoints = 10` pero deja `pointer: fine` y `hover: hover`
+ *    —comprobado—, así que quien pruebe el modo tablet con el icono del
+ *    móvil y un viewport de 1280 no verá absolutamente ningún cambio y
+ *    creerá que esto no funciona. Para verlo de verdad hay dos caminos:
+ *
+ *      document.documentElement.dataset.tablet = ""
+ *
+ *    en la consola, o un dispositivo personalizado en DevTools con
+ *    «Device type: Mobile» y 1280×800, que sí cambia las dos cosas.
+ *
+ * 2. POR SI EL KIOSCO CAMBIA. Si una actualización de Chromium deja de
+ *    declararse `coarse`, la tablet se queda chica de golpe y sin
+ *    explicación. Con esto se arregla añadiendo el atributo en el
+ *    arranque del kiosco, sin tocar el código.
+ */
+html[data-tablet] {
+  --raiz-panel: 1.25rem;
+  --raiz-lectura: var(--raiz-panel);
+  --toque: 44px;
+}
+
+/*
+  Y aquí se aplica, una vez.
+
+  El `[data-panel]` lo ponen el layout de `/sistema` y el de `/login`.
+  La tienda de cara al público NO entra: su maqueta está medida en
+  píxeles contra una plantilla de referencia (`max-w-[1440px]`,
+  `py-[120px]`…), así que subirle la raíz le escalaría la letra y no los
+  huecos, y saldría descuadrada. Si algún día se quiere, es otro trabajo.
+*/
+html:has([data-panel]) {
+  font-size: var(--raiz-panel);
+}
+html:has([data-panel]):has(.modo-lectura) {
+  font-size: var(--raiz-lectura);
+}
+
+/**
+ * ── 44 px para todo lo que se toca ──
+ *
+ * El dedo no apunta: aterriza. 44 px es el mínimo con el que se acierta
+ * sin mirar, y es una medida FÍSICA —el ancho de una yema—, así que va
+ * en px y no en rem: no tiene que crecer con la letra, tiene que medir
+ * 44.
+ *
+ * Casi todo llega solo al subir la raíz: un botón `h-9` son 2,25 rem, o
+ * sea 45 px a 20. Los que no llegaban son los `sm` (h-8 → 40 px) y las
+ * filas de los menús desplegables (py-1.5 + texto → 40 px).
+ *
+ * `min-height` y no `height`, a propósito: lo que ya es más alto no se
+ * toca. Y fuera de `@layer`, para que gane a las utilidades de Tailwind
+ * sin pelear por especificidad ni repartir `!`.
+ *
+ * Con `--toque` en 0 —teléfono, escritorio— todo esto es inofensivo:
+ * `min-height: 0` no hace nada.
+ */
+[data-panel] :is(
+    [data-slot="button"],
+    [data-slot="input"],
+    [data-slot="select-trigger"],
+    [data-slot="select-item"],
+    [data-slot="dropdown-menu-item"],
+    [data-slot="dropdown-menu-checkbox-item"],
+    [data-slot="dropdown-menu-radio-item"],
+    [data-slot="dropdown-menu-sub-trigger"],
+    [data-slot="tabs-trigger"]
+  ) {
+  min-height: var(--toque);
+}
+
+/* Los cuadrados siguen cuadrados: un botón de icono de 44 de alto y 40
+   de ancho se nota. */
+[data-panel] [data-slot="button"][data-size^="icon"] {
+  min-width: var(--toque);
+}
+
+/* La lista de pestañas lleva 3 px de relleno por dentro, así que para
+   que la pestaña llegue a 44 la lista necesita 50. */
+[data-panel] [data-slot="tabs-list"] {
+  min-height: calc(var(--toque) + 6px);
+}
+
+/*
+  La casilla y el interruptor son la excepción: a 44 px de DIBUJO se ven
+  absurdos, parecen otra cosa. Así que lo que crece es el ÁREA DE TOQUE,
+  con un fantasma centrado que no se ve.
+
+  Con `--toque` en 0 el fantasma mide lo mismo que el control y no pasa
+  nada; en la tablet se estira a 44 en el eje que haga falta.
+
+  Los interruptores del panel van de uno en uno por fila, separados por
+  un `pt-4 border-t` (20 px en la tablet) y su línea de texto, así que el
+  fantasma de uno no alcanza al del vecino. Si algún día se ponen dos
+  pegados hay que mirarlo: el de más abajo en el HTML se quedaría con los
+  toques de la franja compartida.
+*/
+[data-panel] :is([data-slot="checkbox"], [data-slot="switch"]) {
+  position: relative;
+}
+[data-panel] :is([data-slot="checkbox"], [data-slot="switch"])::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, var(--toque));
+  height: max(100%, var(--toque));
+  translate: -50% -50%;
+}
+
+/**
+ * ── La barra del kiosco ──
+ *
+ * Chromium en kiosco pinta su propia barra de estado de 28 px arriba, y
+ * se aparta de ella ÉL SOLO: pone el `<body>` en `position: fixed` con
+ * `top: 28px`, y le sube el `bottom` cuando sale el teclado en pantalla.
+ * Avisa de que está ahí con `data-lilus-barra` en el <html>.
+ *
+ * O sea que aquí no hay que bajar nada —el 28 no aparece por ningún
+ * lado, es del kiosco y se queda en el kiosco—. Lo que hay que hacer es
+ * dejar de pelearse con él, y son dos cosas.
+ *
+ * ── Una: las alturas de pantalla completa sobran 28 px ──
+ *
+ * Están escritas contra el VIEWPORT y el kiosco trabaja contra una caja
+ * más corta:
+ *
+ *   body          `min-h-full`              → 100 % del <html> → 800 px
+ *   [data-panel]  `min-h-screen lg:h-screen` → 100vh           → 800 px
+ *
+ * La caja del body mide 772, así que las dos se salen por abajo.
+ *
+ * La cura no es restar 28 a cada cuenta —`calc(100dvh - 28px)`— porque
+ * ese número se queda viejo en cuanto sale el teclado. La cura es medir
+ * contra el body: `100%` de una caja `fixed` con `top` y `bottom`
+ * puestos es exactamente el hueco que haya en ese momento, teclado
+ * incluido. Con `min` y `max` a la vez queda clavado en esa altura, que
+ * es lo que querían decir `min-h-screen` y `lg:h-screen`.
+ *
+ * ── Dos: lo que se sale hay que poder alcanzarlo ──
+ *
+ * Un elemento `fixed` no le deja desplazamiento al documento: lo que
+ * rebosa se queda fuera de la pantalla y no hay manera de llegar.
+ * Normalmente no rebosa nada, pero en cuanto aparece el teclado la caja
+ * se queda en la mitad —medido: 452 px para un formulario de 705— y el
+ * botón de enviar se va al limbo justo cuando hace falta. Pasaba en el
+ * login, que es la primera pantalla y la que siempre abre teclado.
+ *
+ * El desplazamiento va en el panel y no en el body porque en el body no
+ * funciona: cuando el <html> tiene `overflow: visible`, el navegador le
+ * propaga al viewport el `overflow` del body, y el body se queda sin
+ * él. Comprobado: con `overflow-y: auto` en el body, su `scrollHeight`
+ * da 0.
+ *
+ * En horizontal esto no estorba: ahí quien se desplaza es `main`
+ * (`lg:overflow-y-auto`) y el marco mide exactamente el body, así que
+ * al panel no le rebosa nada y no aparecen dos barras.
+ */
+html[data-lilus-barra] body {
+  /* `min-h-full` son 800 px dentro de una caja de 772. */
+  min-height: 0;
+}
+html[data-lilus-barra] [data-panel] {
+  min-height: 100%;
+  max-height: 100%;
+  overflow-y: auto;
 }
 
 /* ── La aparición al entrar en pantalla ──

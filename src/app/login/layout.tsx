@@ -6,7 +6,12 @@ export default function LoginLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-background to-muted/30">
+    /* `data-panel`: el login es parte del panel, no de la tienda, y en la
+       tablet se escribe el PIN con el dedo. Ver sistema/layout.tsx. */
+    <div
+      data-panel
+      className="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-background to-muted/30"
+    >
       <div className="w-full max-w-sm space-y-6">
         <div className="flex flex-col items-center gap-3">
           <Image

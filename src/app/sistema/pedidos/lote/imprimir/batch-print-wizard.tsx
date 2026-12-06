@@ -811,7 +811,7 @@ function PaperChangeSlide({
             <div className="size-14 rounded-full border-2 border-foreground/40 flex items-center justify-center">
               <FromIcon className="size-6" />
             </div>
-            <span className="text-2xs font-medium leading-tight text-center max-w-[100px]">
+            <span className="text-2xs font-medium leading-tight text-center max-w-[6.25rem]">
               {from.paperLabel}
             </span>
             <span className="text-3xs text-muted-foreground">Quita</span>
@@ -821,7 +821,7 @@ function PaperChangeSlide({
             <div className="size-14 rounded-full border-2 border-amber-600 bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300 flex items-center justify-center">
               <ToIcon className="size-6" />
             </div>
-            <span className="text-2xs font-bold leading-tight text-center max-w-[100px]">
+            <span className="text-2xs font-bold leading-tight text-center max-w-[6.25rem]">
               {to.paperLabel}
             </span>
             <span className="text-3xs text-amber-700 dark:text-amber-400 font-medium">

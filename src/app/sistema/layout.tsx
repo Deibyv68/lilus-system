@@ -36,7 +36,16 @@ export default async function AppLayout({
   }
 
   return (
-    <div className="flex min-h-screen lg:h-screen">
+    /*
+      `data-panel` enciende el modo tablet (ver «Modo tablet» en
+      globals.css). Es un atributo y no una clase porque lo que lo lee es
+      un `html:has([data-panel])`: la raíz tiene que poder preguntar «¿hay
+      panel aquí abajo?» sin que este layout sepa nada de tamaños.
+
+      Lo pone también el layout de /login, para que el teclado del PIN se
+      vea igual de grande que el resto.
+    */
+    <div data-panel className="flex min-h-screen lg:h-screen">
       <div className="hidden lg:flex">
         <Sidebar user={{ name: user.name, role: user.role }} />
       </div>

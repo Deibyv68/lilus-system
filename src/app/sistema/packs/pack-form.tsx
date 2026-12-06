@@ -178,7 +178,7 @@ export function PackForm({
             {items.map((item, idx) => (
               <div
                 key={idx}
-                className="grid grid-cols-[1fr_90px_40px] gap-2 items-end"
+                className="grid grid-cols-[1fr_5.625rem_2.75rem] gap-2 items-end"
               >
                 <Field label={`Producto ${idx + 1}`}>
                   <Select

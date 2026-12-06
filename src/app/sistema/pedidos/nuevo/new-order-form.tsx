@@ -1333,7 +1333,7 @@ function BottomNav({
             size="lg"
             onClick={onSubmit}
             disabled={isPending}
-            className="h-12 flex-1 max-w-[180px]"
+            className="h-12 flex-1 max-w-[11.25rem]"
           >
             {isPending ? (
               "Creando…"
@@ -1350,7 +1350,7 @@ function BottomNav({
             size="lg"
             onClick={onNext}
             disabled={isPending}
-            className="h-12 flex-1 max-w-[180px]"
+            className="h-12 flex-1 max-w-[11.25rem]"
           >
             Siguiente
             <ArrowRight className="size-4" />

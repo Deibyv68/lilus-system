@@ -108,7 +108,7 @@ export function MapaMini({
       <div className="relative">
         <div
           ref={contenedor}
-          className="h-[150px] w-full bg-muted"
+          className="h-[9.375rem] w-full bg-muted"
           style={{ zIndex: 0 }}
           aria-hidden="true"
         />

@@ -138,7 +138,7 @@ export function Historial({ entradas }: { entradas: EntradaDelHistorial[] }) {
                 {!ultima && (
                   <span
                     aria-hidden="true"
-                    className="absolute left-[11px] top-6 h-full w-px bg-border"
+                    className="absolute left-[calc(0.75rem-0.5px)] top-6 h-full w-px bg-border"
                   />
                 )}
 
