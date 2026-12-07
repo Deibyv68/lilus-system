@@ -1,8 +1,11 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { FileText, Trash2, Link2, ZoomIn } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { useKiosco } from "@/lib/kiosco";
+import { ComprobanteEnMiniatura } from "@/components/comprobante-en-miniatura";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -53,6 +56,8 @@ export function ListaDeBandeja({
   const [asignando, setAsignando] = useState<PendienteEnBandeja | null>(null);
   const [tirando, setTirando] = useState<PendienteEnBandeja | null>(null);
   const [trabajando, empezar] = useTransition();
+  const enKiosco = useKiosco();
+  const contenido = useRef<HTMLDivElement>(null);
 
   /*
     La insignia del menú se entera sola cada diez segundos, pero eso aquí
@@ -188,42 +193,87 @@ export function ListaDeBandeja({
         title="Comprobante recibido"
       />
 
-      {/* Elegir el pedido */}
+      {/*
+        Elegir el pedido.
+
+        Mismo reparto del alto que el emergente de la tablet, y por el
+        mismo motivo: con el teclado abierto en una pantalla de 1280 px,
+        un diálogo que crece con su contenido se sale por arriba y se
+        acaba buscando el pedido sin ver de qué comprobante se trata.
+        Cabecera clavada, miniatura, buscador clavado, y scroll solo en
+        la lista.
+      */}
       <Dialog
         open={asignando !== null}
         onOpenChange={(abierto) => !abierto && setAsignando(null)}
       >
-        <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>¿De qué pedido es?</DialogTitle>
-            <DialogDescription>
-              Busca por nombre de la clienta o por número de pedido.
+        <DialogContent
+          ref={contenido}
+          className={cn(
+            "flex w-[calc(100%-1.5rem)] max-w-none flex-col gap-0 overflow-hidden p-0",
+            "sm:max-w-none min-[821px]:w-full min-[821px]:max-w-xl!",
+            enKiosco ? "max-h-[calc(100%-2rem)]" : "max-h-[calc(100dvh-2rem)]"
+          )}
+          /* Sin teclado al abrir: en la tablet subía solo y tapaba media
+             pantalla antes de que nadie hubiera mirado la imagen. */
+          onOpenAutoFocus={(e) => {
+            const tactil =
+              enKiosco ||
+              (typeof window !== "undefined" &&
+                window.matchMedia?.("(pointer: coarse)").matches);
+            e.preventDefault();
+            if (!tactil) {
+              /* Con ratón sí conviene el buscador listo para escribir:
+                 sin esto el foco cae en la miniatura y teclear no hace
+                 nada. */
+              const campo = contenido.current?.querySelector(
+                "[data-buscador='pedidos']"
+              );
+              if (campo instanceof HTMLElement) {
+                campo.focus({ preventScroll: true });
+                return;
+              }
+            }
+            /* Y el foco al propio diálogo: sin esto se queda en el botón
+               de fuera que lo abrió, que ya está oculto a los lectores. */
+            contenido.current?.focus({ preventScroll: true });
+          }}
+        >
+          <DialogHeader className="shrink-0 gap-0.5 border-b px-4 py-3 pr-12 text-left">
+            <DialogTitle className="text-base leading-tight">
+              ¿De qué pedido es?
+            </DialogTitle>
+            <DialogDescription className="truncate text-xs">
+              {asignando?.texto
+                ? `“${asignando.texto}”`
+                : "Busca por nombre de la clienta o por número."}
             </DialogDescription>
           </DialogHeader>
 
           {asignando && (
-            <ElegirPedido
-              pedidos={pedidos}
-              onElegir={async (orderId) => {
-                const r = await asignarPendienteAction(asignando.id, orderId);
-                if (r.ok) {
-                  setAsignando(null);
-                  toast.success("Comprobante asignado");
-                  comprobarYa();
-                }
-                return r;
-              }}
-              encabezado={
-                asignando.tipo === "application/pdf" ? undefined : (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={`/api/compartido/${asignando.archivo}`}
-                    alt="Comprobante que se está asignando"
-                    className="mx-auto max-h-48 rounded-md border bg-white object-contain"
-                  />
-                )
-              }
-            />
+            <>
+              <ComprobanteEnMiniatura
+                imagen={`/api/compartido/${asignando.archivo}`}
+                esPdf={asignando.tipo === "application/pdf"}
+                creadoPor={asignando.creadoPor}
+                createdAt={asignando.createdAt}
+                onVer={() => setMirando(asignando)}
+              />
+
+              <ElegirPedido
+                variante="columna"
+                pedidos={pedidos}
+                onElegir={async (orderId) => {
+                  const r = await asignarPendienteAction(asignando.id, orderId);
+                  if (r.ok) {
+                    setAsignando(null);
+                    toast.success("Comprobante asignado");
+                    comprobarYa();
+                  }
+                  return r;
+                }}
+              />
+            </>
           )}
         </DialogContent>
       </Dialog>

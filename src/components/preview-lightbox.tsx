@@ -43,7 +43,19 @@ export function PreviewLightbox({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/95 flex flex-col">
+    /*
+      Por encima de los diálogos, no a su altura.
+
+      Con z-50 —el mismo que usa el diálogo de Radix— quien ganaba era el
+      que estuviera más abajo en el documento, y el diálogo se pinta en un
+      portal al final del `body`. O sea que al abrir el visor desde dentro
+      de un diálogo (el emergente de la bandeja) la imagen se abría detrás
+      de él: la pantalla se oscurecía y no se veía nada nuevo.
+
+      Un visor es siempre lo último que se abrió y lo único que importa
+      mientras está puesto, así que va arriba de todo por definición.
+    */
+    <div className="fixed inset-0 z-[60] bg-black/95 flex flex-col">
       {/* Header */}
       <div className="absolute top-0 left-0 right-0 z-10 flex items-center justify-between p-3 bg-gradient-to-b from-black/70 to-transparent">
         <div className="text-white min-w-0 px-2">

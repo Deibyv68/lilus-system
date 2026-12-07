@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { FileText, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -13,6 +14,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { PreviewLightbox } from "@/components/preview-lightbox";
+import { ComprobanteEnMiniatura } from "@/components/comprobante-en-miniatura";
 import { ElegirPedido, type PedidoParaElegir } from "@/components/elegir-pedido";
 import { useBandeja } from "@/components/aviso-de-bandeja";
 import { useKiosco } from "@/lib/kiosco";
@@ -44,20 +47,20 @@ import {
  * comprobante se resuelve sin salir del sitio donde apareció: ni navegar,
  * ni volver, ni perder de vista cuál era.
  *
- * ── Por qué encadena ──
+ * ── Cómo se reparte el alto ──
  *
- * Porque llegan de dos en dos: alguien mira el chat después de un rato y
- * comparte las tres capturas que se habían acumulado. Resuelto uno, se
- * pide el siguiente y el emergente se queda; cuando no quedan, se cierra
- * solo. Sin esto, el segundo quedaría tapado detrás del primero y nadie
- * sabría que estaba ahí.
+ * En columna, y con una sola zona que se desplaza: la lista de pedidos.
  *
- * ── Y en el teléfono ──
+ * No es gratuito. En la tablet (800 × 1280) la primera versión medía 1177
+ * px de alto y no cabía; al tocar el buscador salía el teclado y el
+ * diálogo se iba por arriba, así que se buscaba el pedido sin ver qué
+ * comprobante se estaba asignando. Ahora el alto está tapado contra el de
+ * la pantalla y lo que se encoge es lo único que puede encogerse.
  *
- * Aquí no sale. En el teléfono quien comparte el comprobante ya pasa por
- * la pantalla de elegir pedido, y encima es casi siempre la misma persona
- * que lo acaba de mandar: plantarle una pantalla encima sería avisarle de
- * algo que acaba de hacer. Ahí el aviso es el toast de `aviso-de-bandeja`.
+ * El tope se mide distinto según dónde esté. En el kiosco, el bloque que
+ * contiene a los `fixed` es el `<body>`, que ya viene descontando la
+ * barra y el teclado, así que `100%` es justo el hueco visible. Fuera del
+ * kiosco no hay tal cosa y hay que preguntarle a la ventana con `dvh`.
  */
 
 type Siguiente = {
@@ -73,6 +76,9 @@ export function EmergenteDeBandeja() {
   const [datos, setDatos] = useState<Siguiente | null>(null);
   const [paso, setPaso] = useState<"elegir" | "tirar">("elegir");
   const [trabajando, setTrabajando] = useState(false);
+  const [mirando, setMirando] = useState(false);
+
+  const contenido = useRef<HTMLDivElement>(null);
 
   /*
     ¿Hay uno en pantalla ahora mismo? En un ref y puesto desde un efecto,
@@ -91,6 +97,7 @@ export function EmergenteDeBandeja() {
       if (!res.ok) return;
       const d: Siguiente = await res.json();
       setPaso("elegir");
+      setMirando(false);
       setDatos(d.pendiente ? d : null);
     } catch {
       /*
@@ -143,6 +150,7 @@ export function EmergenteDeBandeja() {
   /** Cerrar y no seguir la cadena: la insignia se queda puesta. */
   function dejarloParaDespues() {
     setDatos(null);
+    setMirando(false);
     comprobarYa();
   }
 
@@ -163,158 +171,210 @@ export function EmergenteDeBandeja() {
     })();
   }
 
+  /*
+    Lo que vino escrito con la imagen, en una línea bajo el título.
+
+    WhatsApp suele poner ahí el nombre de quien mandó la captura, que es
+    media respuesta a la única pregunta de esta pantalla. Estaba debajo
+    de la imagen, o sea a mitad del diálogo y por debajo del pliegue en
+    cuanto salía el teclado: justo donde no se lee.
+  */
+  const pista = [
+    pendiente.texto ? `“${pendiente.texto}”` : null,
+    quedan > 0 ? `queda${quedan === 1 ? "" : "n"} ${quedan} más` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
   return (
-    <Dialog
-      open
-      onOpenChange={(abierto) => {
-        if (!abierto) dejarloParaDespues();
-      }}
-    >
-      <DialogContent
-        className="max-h-[92vh] max-w-xl overflow-y-auto"
-        /*
-          Un toque fuera no lo cierra.
-
-          En una tablet de mostrador, el dedo aterriza donde aterriza. Lo
-          que esta pantalla pide —decir de quién es un pago— no puede
-          desaparecer por un roce; para irse están el botón de «Después» y
-          la tecla de escape, que son decisiones y no accidentes.
-        */
-        onPointerDownOutside={(e) => e.preventDefault()}
+    <>
+      <Dialog
+        open
+        onOpenChange={(abierto) => {
+          if (!abierto) dejarloParaDespues();
+        }}
       >
-        {paso === "tirar" ? (
-          <>
-            <DialogHeader>
-              <DialogTitle>¿Descartar este comprobante?</DialogTitle>
-              <DialogDescription>
-                Se borra la imagen y no hay vuelta atrás. Hazlo solo si llegó
-                por error o es la captura equivocada — si es de un pedido,
-                mejor asígnalo.
-              </DialogDescription>
-            </DialogHeader>
-            <DialogFooter className="flex-col gap-2 sm:flex-row">
-              <Button
-                variant="outline"
-                onClick={() => setPaso("elegir")}
-                disabled={trabajando}
-              >
-                Mejor no
-              </Button>
-              <Button
-                variant="destructive"
-                onClick={descartar}
-                disabled={trabajando}
-              >
-                <Trash2 className="size-4" /> Sí, descartar
-              </Button>
-            </DialogFooter>
-          </>
-        ) : (
-          <>
-            <DialogHeader>
-              <DialogTitle>Llegó un comprobante</DialogTitle>
-              <DialogDescription>
-                Dime de qué pedido es. Busca por nombre de la clienta o por
-                número.
-                {quedan > 0 &&
-                  ` Después de este queda${quedan === 1 ? "" : "n"} ${quedan} más.`}
-              </DialogDescription>
-            </DialogHeader>
+        <DialogContent
+          ref={contenido}
+          className={cn(
+            /*
+              En vertical angosto ocupa casi todo el ancho. Una caja
+              centrada de 576 px dentro de una pantalla de 800 deja la
+              lista de pedidos en una columna estrecha con los nombres
+              cortados, y márgenes gordos a los lados que no hacen nada.
+            */
+            "flex w-[calc(100%-1.5rem)] max-w-none flex-col gap-0 overflow-hidden p-0",
+            "sm:max-w-none min-[821px]:w-full min-[821px]:max-w-xl!",
+            enKiosco
+              ? "max-h-[calc(100%-2rem)]"
+              : "max-h-[calc(100dvh-2rem)]"
+          )}
+          /*
+            Sin teclado al abrir.
 
-            <ElegirPedido
-              /*
-                Una `key` por comprobante, y no es cosmética.
-
-                El buscador guarda lo que se escribió dentro de
-                `ElegirPedido`. Al encadenar, el siguiente comprobante
-                aparecía con el nombre del anterior todavía puesto y la
-                lista filtrada a ese único pedido — o sea, el pago de una
-                clienta delante del pedido de otra, a un toque de
-                asignarse mal. Cambiando la `key`, React lo monta de cero
-                y el buscador sale vacío, como la primera vez.
-              */
-              key={id}
-              pedidos={datos.pedidos}
-              onElegir={async (orderId) => {
-                const r = await asignarPendienteAction(id, orderId);
-                if (r.ok) {
-                  toast.success("Comprobante asignado");
-                  comprobarYa();
-                  /* La bandeja de detrás, si estaba abierta, y el pedido. */
-                  router.refresh();
-                  /* Y el siguiente, que es lo que hace que esto encadene. */
-                  await traer();
-                }
-                return r;
-              }}
-              encabezado={
-                <div className="space-y-2">
-                  {esPdf ? (
-                    <div className="flex flex-col items-center gap-2 rounded-md border bg-muted/40 py-8">
-                      <FileText className="size-10 text-muted-foreground" />
-                      <span className="text-sm font-medium">
-                        Comprobante en PDF
-                      </span>
-                    </div>
-                  ) : (
-                    /*
-                      Con <img> y no con next/image, por lo mismo que en la
-                      bandeja: el optimizador pide la imagen desde el
-                      servidor, sin la cookie de sesión, y esa ruta le
-                      responde 404.
-                    */
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={imagen}
-                      alt="Comprobante recibido"
-                      className="mx-auto max-h-64 rounded-md border bg-white object-contain"
-                    />
-                  )}
-
-                  {/*
-                    El texto que venía con lo compartido, si venía alguno.
-
-                    Vale la pena enseñarlo aquí y no solo en la bandeja:
-                    WhatsApp suele poner el nombre de quien mandó la
-                    imagen, y eso es media respuesta a la única pregunta
-                    de esta pantalla antes de mirar la captura.
-                  */}
-                  {pendiente.texto && (
-                    <p className="line-clamp-2 text-center text-xs italic text-muted-foreground">
-                      “{pendiente.texto}”
-                    </p>
-                  )}
-                </div>
+            Radix enfoca lo primero que encuentra. En una tablet, si eso
+            acaba siendo el buscador, el teclado sube solo y se come media
+            pantalla antes de que nadie haya mirado la imagen. Así que con
+            dedo el foco va al propio diálogo —escape y tabulador siguen
+            yendo donde deben— y con ratón, al buscador.
+          */
+          onOpenAutoFocus={(e) => {
+            const tactil =
+              enKiosco ||
+              (typeof window !== "undefined" &&
+                window.matchMedia?.("(pointer: coarse)").matches);
+            e.preventDefault();
+            if (!tactil) {
+              /* Con ratón sí conviene el buscador listo para escribir:
+                 sin esto el foco cae en la miniatura y teclear no hace
+                 nada. */
+              const campo = contenido.current?.querySelector(
+                "[data-buscador='pedidos']"
+              );
+              if (campo instanceof HTMLElement) {
+                campo.focus({ preventScroll: true });
+                return;
               }
-            />
+            }
+            contenido.current?.focus({ preventScroll: true });
+          }}
+          /*
+            Un toque fuera no lo cierra.
 
-            {/*
-              Las dos salidas, pequeñas y abajo.
+            En una tablet de mostrador, el dedo aterriza donde aterriza.
+            Lo que esta pantalla pide —decir de quién es un pago— no
+            puede desaparecer por un roce; para irse están el botón de
+            «Después» y la tecla de escape, que son decisiones y no
+            accidentes.
+          */
+          onPointerDownOutside={(e) => e.preventDefault()}
+          /* Con el visor abierto, escape cierra el visor y nada más: los
+             dos escuchan la tecla y si no, se cerraría todo de golpe. */
+          onEscapeKeyDown={(e) => {
+            if (mirando) {
+              e.preventDefault();
+              setMirando(false);
+            }
+          }}
+        >
+          {paso === "tirar" ? (
+            <div className="p-5">
+              <DialogHeader className="pr-8">
+                <DialogTitle>¿Descartar este comprobante?</DialogTitle>
+                <DialogDescription>
+                  Se borra la imagen y no hay vuelta atrás. Hazlo solo si llegó
+                  por error o es la captura equivocada — si es de un pedido,
+                  mejor asígnalo.
+                </DialogDescription>
+              </DialogHeader>
+              <DialogFooter className="mt-5 flex-col gap-2 sm:flex-row">
+                <Button
+                  variant="outline"
+                  onClick={() => setPaso("elegir")}
+                  disabled={trabajando}
+                >
+                  Mejor no
+                </Button>
+                <Button
+                  variant="destructive"
+                  onClick={descartar}
+                  disabled={trabajando}
+                >
+                  <Trash2 className="size-4" /> Sí, descartar
+                </Button>
+              </DialogFooter>
+            </div>
+          ) : (
+            <>
+              {/* Cabecera, clavada arriba: es lo que dice qué estás
+                  mirando, y es lo primero que se perdía al subir el
+                  teclado. */}
+              <DialogHeader className="shrink-0 gap-0.5 border-b px-4 py-3 pr-12 text-left">
+                <DialogTitle className="text-base leading-tight">
+                  Llegó un comprobante
+                </DialogTitle>
+                <DialogDescription className="truncate text-xs">
+                  {pista || "Dime de qué pedido es."}
+                </DialogDescription>
+              </DialogHeader>
 
-              Pequeñas a propósito: lo que hay que hacer con esto es
-              asignarlo, y el buscador de arriba ya es el camino grande.
-              Pero tienen que estar — sin «Después» el emergente sería una
-              trampa cuando entra alguien a la tienda, y sin «Descartar»
-              una captura que llegó por error obligaría a ir a la bandeja
-              a mano.
-            */}
-            <DialogFooter className="flex-row justify-between gap-2 border-t pt-3">
-              <Button
-                variant="ghost"
-                size="sm"
-                className="text-destructive hover:text-destructive"
-                onClick={() => setPaso("tirar")}
-                disabled={trabajando}
-              >
-                <Trash2 className="size-4" /> Descartar
-              </Button>
-              <Button variant="outline" size="sm" onClick={dejarloParaDespues}>
-                Después
-              </Button>
-            </DialogFooter>
-          </>
-        )}
-      </DialogContent>
-    </Dialog>
+              {/* La miniatura, al lado del texto y no en medio. Antes
+                  ocupaba un tercio del diálogo para enseñar una imagen
+                  que de todas formas hay que abrir para leer bien. */}
+              <ComprobanteEnMiniatura
+                imagen={imagen}
+                esPdf={esPdf}
+                creadoPor={pendiente.creadoPor}
+                createdAt={pendiente.createdAt}
+                onVer={() => setMirando(true)}
+              />
+
+              {/* Buscador clavado, lista con su propio scroll. */}
+              <ElegirPedido
+                /*
+                  Una `key` por comprobante, y no es cosmética.
+
+                  El buscador guarda lo que se escribió dentro de
+                  `ElegirPedido`. Al encadenar, el siguiente comprobante
+                  aparecía con el nombre del anterior todavía puesto y la
+                  lista filtrada a ese único pedido — o sea, el pago de
+                  una clienta delante del pedido de otra, a un toque de
+                  asignarse mal. Cambiando la `key`, React lo monta de
+                  cero y el buscador sale vacío, como la primera vez.
+                */
+                key={id}
+                variante="columna"
+                pedidos={datos.pedidos}
+                onElegir={async (orderId) => {
+                  const r = await asignarPendienteAction(id, orderId);
+                  if (r.ok) {
+                    toast.success("Comprobante asignado");
+                    comprobarYa();
+                    /* La bandeja de detrás, si estaba abierta, y el pedido. */
+                    router.refresh();
+                    /* Y el siguiente, que es lo que hace que esto encadene. */
+                    await traer();
+                  }
+                  return r;
+                }}
+              />
+
+              {/*
+                Las dos salidas, pequeñas y abajo del todo.
+
+                Pequeñas a propósito: lo que hay que hacer con esto es
+                asignarlo, y el buscador de arriba ya es el camino grande.
+                Pero tienen que estar — sin «Después» el emergente sería
+                una trampa cuando entra alguien a la tienda, y sin
+                «Descartar» una captura que llegó por error obligaría a ir
+                a la bandeja a mano.
+              */}
+              <DialogFooter className="shrink-0 flex-row justify-between gap-2 border-t px-4 py-2">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-destructive hover:text-destructive"
+                  onClick={() => setPaso("tirar")}
+                  disabled={trabajando}
+                >
+                  <Trash2 className="size-4" /> Descartar
+                </Button>
+                <Button variant="outline" size="sm" onClick={dejarloParaDespues}>
+                  Después
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <PreviewLightbox
+        open={mirando}
+        onClose={() => setMirando(false)}
+        imageUrl={imagen}
+        pdfUrl={esPdf ? imagen : undefined}
+        title="Comprobante recibido"
+      />
+    </>
   );
 }
