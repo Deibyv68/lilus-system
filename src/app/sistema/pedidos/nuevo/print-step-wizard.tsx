@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { cn } from "@/lib/utils";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -454,6 +455,24 @@ export function PrintStepWizard({
       {/* Indicador de progreso del sub-wizard */}
       <SlideProgress slides={slides} currentIdx={subIdx} />
 
+      {/*
+        En horizontal, la etiqueta a un lado y lo que se toca al otro.
+
+        Es el mismo reparto que el emergente del comprobante, y por el
+        mismo motivo: la tablet apaisada tiene ancho de sobra y alto
+        contado, y una etiqueta de envío es alta y estrecha. En una sola
+        columna la previa se queda con una franja de alto —y los botones
+        empujados fuera de la pantalla—, cuando al lado hay sitio vacío.
+
+        En vertical no se toca: ahí es una cosa debajo de otra, que es lo
+        que pide una pantalla estrecha.
+      */}
+      <div
+        className={cn(
+          "space-y-5",
+          "min-[900px]:landscape:grid min-[900px]:landscape:grid-cols-[minmax(0,1fr)_20rem] min-[900px]:landscape:items-start min-[900px]:landscape:gap-6 min-[900px]:landscape:space-y-0!"
+        )}
+      >
       {/* Preview */}
       <LabelPreview
         step={currentStep}
@@ -465,6 +484,13 @@ export function PrintStepWizard({
         orderId={orderId}
       />
 
+      {/*
+        La segunda columna: todo lo que tiene botones.
+
+        En vertical este div no existe para la maqueta —`contents`— y sus
+        hijos siguen cayendo uno debajo de otro como siempre.
+      */}
+      <div className="contents min-[900px]:landscape:block min-[900px]:landscape:space-y-4">
       {/* Offset solo para circulares */}
       {currentStep.isCircular && (
         <OffsetControls
@@ -551,6 +577,8 @@ export function PrintStepWizard({
             </>
           )}
         </Button>
+      </div>
+      </div>
       </div>
 
       {/* Dialog modo una a una */}
@@ -829,7 +857,8 @@ function LabelPreview({
         url={`/api/orders/${orderId}/shipping-label`}
         label="Etiqueta de envío 4×6"
         aspectRatio="4 / 6"
-        maxWidth={180}
+        maxWidth={440}
+        landscapeHeight={470}
       />
     );
   }
@@ -843,7 +872,8 @@ function LabelPreview({
         url={`/api/orders/${orderId}/product-labels?${params}`}
         label="Etiqueta de producto 2×2"
         aspectRatio="1 / 1"
-        maxWidth={220}
+        maxWidth={380}
+        landscapeHeight={360}
       />
     );
   }
@@ -853,7 +883,8 @@ function LabelPreview({
         url={`/api/orders/${orderId}/expiry-labels?unitIndex=0`}
         label="Caducidad 2×1 — tres jabones, se corta en tiras"
         aspectRatio="2 / 1"
-        maxWidth={280}
+        maxWidth={540}
+        landscapeHeight={260}
       />
     );
   }
@@ -867,7 +898,8 @@ function LabelPreview({
         url={`/api/orders/${orderId}/box-logo?${params}`}
         label="Logo para caja 2×2"
         aspectRatio="1 / 1"
-        maxWidth={220}
+        maxWidth={380}
+        landscapeHeight={360}
       />
     );
   }

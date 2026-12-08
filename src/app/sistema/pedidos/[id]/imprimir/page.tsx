@@ -49,10 +49,24 @@ export default async function PrintOrderPage({
         </Link>
       </div>
 
-      <PageHeader
-        title="Imprimir etiquetas"
-        description={`Pedido ${order.orderNumber}`}
-      />
+      {/*
+        En horizontal esta cabecera se va.
+
+        Decía «Imprimir etiquetas · Pedido LILUS-000004» justo encima de
+        «Etiqueta de envío · Paso 1 de 5 · Pedido LILUS-000004»: dos
+        títulos para lo mismo y el número del pedido dos veces, ochenta
+        píxeles de los 640 que tiene la tablet apaisada. Ese alto vale
+        más dándoselo a la etiqueta, que es lo que hay que leer.
+
+        En vertical se queda: ahí el alto sobra y la cabecera es lo que
+        dice dónde estás al llegar desde el pedido.
+      */}
+      <div className="min-[900px]:landscape:hidden">
+        <PageHeader
+          title="Imprimir etiquetas"
+          description={`Pedido ${order.orderNumber}`}
+        />
+      </div>
 
       <OrderPrintWizard
         orderId={order.id}
