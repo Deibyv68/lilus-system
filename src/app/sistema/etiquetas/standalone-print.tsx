@@ -213,6 +213,21 @@ export function StandalonePrint({
         </div>
       )}
 
+      {/*
+        En horizontal, la etiqueta a la izquierda y todo lo que se toca a
+        la derecha — el mismo reparto que los dos asistentes de imprimir.
+
+        Aquí el orden de la columna derecha importa, porque es el orden
+        en que se decide: qué etiqueta, de qué producto, cuánto hay que
+        correrla y cuántas salen. Por eso la maqueta se arma con filas
+        explícitas en vez de partir la pantalla en dos trozos: en
+        vertical se sigue leyendo de arriba abajo igual que siempre, con
+        la previa en medio, y en horizontal la previa se sale a su
+        columna sin que lo demás cambie de sitio.
+      */}
+      <div className="min-[900px]:landscape:grid min-[900px]:landscape:grid-cols-[minmax(0,1fr)_22rem] min-[900px]:landscape:items-start min-[900px]:landscape:gap-6 space-y-5 min-[900px]:landscape:space-y-0!">
+      {/* Lo que se elige: arriba en vertical, arriba a la derecha en horizontal */}
+      <div className="contents min-[900px]:landscape:block min-[900px]:landscape:col-start-2 min-[900px]:landscape:row-start-1 min-[900px]:landscape:space-y-4">
       {/* Selector de tipo */}
       <div className="grid grid-cols-2 gap-3">
         <button
@@ -273,16 +288,23 @@ export function StandalonePrint({
         </div>
       )}
 
-      {/* Preview */}
+      </div>
+
+      {/* La previa: en su propia columna y a toda la altura, en horizontal */}
       {previewUrl && (
-        <PdfPreview
-          url={previewUrl}
-          label="Vista de la etiqueta real"
-          aspectRatio="1 / 1"
-          maxWidth={380}
-          landscapeHeight={340}
-        />
+        <div className="min-[900px]:landscape:col-start-1 min-[900px]:landscape:row-start-1 min-[900px]:landscape:row-span-2">
+          <PdfPreview
+            url={previewUrl}
+            label="Vista de la etiqueta real"
+            aspectRatio="1 / 1"
+            maxWidth={380}
+            landscapeHeight={420}
+          />
+        </div>
       )}
+
+      {/* Lo que se ajusta y el botón de imprimir */}
+      <div className="contents min-[900px]:landscape:block min-[900px]:landscape:col-start-2 min-[900px]:landscape:row-start-2 min-[900px]:landscape:space-y-4">
 
       {/* Offset (para ambos stickers circulares — se comparte el valor) */}
       {(kind === "product-labels" || kind === "box-logo") && (
@@ -392,6 +414,8 @@ export function StandalonePrint({
           <TestTube className="size-4" />
           Imprimir prueba (solo una)
         </Button>
+      </div>
+      </div>
       </div>
     </div>
   );

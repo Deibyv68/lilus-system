@@ -23,10 +23,19 @@ export default async function EtiquetasPage() {
 
   return (
     <>
-      <PageHeader
-        title="Imprimir etiquetas"
-        description="Imprime cualquier etiqueta sin necesidad de un pedido. Útil para reponer rollos o etiquetas extra."
-      />
+      {/*
+        En horizontal la cabecera se va, como en los dos asistentes: en la
+        tablet apaisada hay 640 px de alto y estos ochenta valen más en la
+        etiqueta. Lo que dice —que esto imprime sin pedido— se entiende
+        igual con los dos botones de debajo, y el menú lateral ya tiene
+        «Imprimir etiquetas» marcado.
+      */}
+      <div className="min-[900px]:landscape:hidden">
+        <PageHeader
+          title="Imprimir etiquetas"
+          description="Imprime cualquier etiqueta sin necesidad de un pedido. Útil para reponer rollos o etiquetas extra."
+        />
+      </div>
 
       <StandalonePrint
         products={products.map((p) => ({ id: p.id, sku: p.sku, name: p.name }))}
