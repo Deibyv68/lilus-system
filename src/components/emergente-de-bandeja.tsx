@@ -15,10 +15,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { PreviewLightbox } from "@/components/preview-lightbox";
-import { ComprobanteEnMiniatura } from "@/components/comprobante-en-miniatura";
+import {
+  ComprobanteArriba,
+  ComprobanteEnGrande,
+} from "@/components/comprobante-en-miniatura";
 import { ElegirPedido, type PedidoParaElegir } from "@/components/elegir-pedido";
 import { useBandeja } from "@/components/aviso-de-bandeja";
 import { useKiosco } from "@/lib/kiosco";
+import { formatDateTime } from "@/lib/format";
 import type { PendienteEnBandeja } from "@/lib/bandeja";
 import {
   asignarPendienteAction,
@@ -205,6 +209,16 @@ export function EmergenteDeBandeja() {
             */
             "flex w-[calc(100%-1.5rem)] max-w-none flex-col gap-0 overflow-hidden p-0",
             "sm:max-w-none min-[821px]:w-full min-[821px]:max-w-xl!",
+            /*
+              En horizontal, dos columnas y más ancho.
+
+              Una tablet apaisada tiene alto de sobra y ancho contado, y
+              una captura de banco es exactamente al revés. Puesta de pie
+              a la izquierda se lee sin abrir nada y, de paso, la lista de
+              pedidos se queda con toda la altura en vez de empezar por
+              debajo de una miniatura.
+            */
+            "min-[900px]:landscape:max-w-4xl! min-[900px]:landscape:flex-row",
             enKiosco
               ? "max-h-[calc(100%-2rem)]"
               : "max-h-[calc(100dvh-2rem)]"
@@ -286,6 +300,15 @@ export function EmergenteDeBandeja() {
             </div>
           ) : (
             <>
+              {/* La imagen a toda altura. Solo en horizontal; en vertical
+                  no aparece y manda la miniatura de siempre. */}
+              <ComprobanteEnGrande
+                imagen={imagen}
+                esPdf={esPdf}
+                onVer={() => setMirando(true)}
+              />
+
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col">
               {/* Cabecera, clavada arriba: es lo que dice qué estás
                   mirando, y es lo primero que se perdía al subir el
                   teclado. */}
@@ -296,16 +319,24 @@ export function EmergenteDeBandeja() {
                 <DialogDescription className="truncate text-xs">
                   {pista || "Dime de qué pedido es."}
                 </DialogDescription>
+                {/* Quién lo mandó y cuándo, en los dos giros. Estaba al
+                    lado de la miniatura, y la miniatura ya no existe: la
+                    imagen ocupa ahora el ancho entero y no deja hueco a
+                    su derecha para letra pequeña. */}
+                <p className="truncate text-2xs text-muted-foreground">
+                  {pendiente.creadoPor
+                    ? `${pendiente.creadoPor} · ${formatDateTime(pendiente.createdAt)}`
+                    : formatDateTime(pendiente.createdAt)}
+                  {" · toca la imagen para ampliarla"}
+                </p>
               </DialogHeader>
 
-              {/* La miniatura, al lado del texto y no en medio. Antes
-                  ocupaba un tercio del diálogo para enseñar una imagen
-                  que de todas formas hay que abrir para leer bien. */}
-              <ComprobanteEnMiniatura
+              {/* En vertical, la imagen a todo lo ancho y debajo de la
+                  cabecera. Se esconde sola en horizontal, donde manda la
+                  de pie de aquí arriba. */}
+              <ComprobanteArriba
                 imagen={imagen}
                 esPdf={esPdf}
-                creadoPor={pendiente.creadoPor}
-                createdAt={pendiente.createdAt}
                 onVer={() => setMirando(true)}
               />
 
@@ -363,6 +394,7 @@ export function EmergenteDeBandeja() {
                   Después
                 </Button>
               </DialogFooter>
+              </div>
             </>
           )}
         </DialogContent>

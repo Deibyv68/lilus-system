@@ -5,7 +5,10 @@ import { toast } from "sonner";
 import { FileText, Trash2, Link2, ZoomIn } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useKiosco } from "@/lib/kiosco";
-import { ComprobanteEnMiniatura } from "@/components/comprobante-en-miniatura";
+import {
+  ComprobanteArriba,
+  ComprobanteEnGrande,
+} from "@/components/comprobante-en-miniatura";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -212,6 +215,9 @@ export function ListaDeBandeja({
           className={cn(
             "flex w-[calc(100%-1.5rem)] max-w-none flex-col gap-0 overflow-hidden p-0",
             "sm:max-w-none min-[821px]:w-full min-[821px]:max-w-xl!",
+            /* En horizontal, el mismo reparto que el emergente: la
+               captura de pie a la izquierda y la lista a su lado. */
+            "min-[900px]:landscape:max-w-4xl! min-[900px]:landscape:flex-row",
             enKiosco ? "max-h-[calc(100%-2rem)]" : "max-h-[calc(100dvh-2rem)]"
           )}
           /* Sin teclado al abrir: en la tablet subía solo y tapaba media
@@ -238,41 +244,73 @@ export function ListaDeBandeja({
                de fuera que lo abrió, que ya está oculto a los lectores. */
             contenido.current?.focus({ preventScroll: true });
           }}
+          /* Con el visor abierto, escape cierra el visor y nada más: los
+             dos escuchan la tecla y si no, se cerraría todo de golpe. */
+          onEscapeKeyDown={(e) => {
+            if (mirando) {
+              e.preventDefault();
+              setMirando(null);
+            }
+          }}
         >
-          <DialogHeader className="shrink-0 gap-0.5 border-b px-4 py-3 pr-12 text-left">
-            <DialogTitle className="text-base leading-tight">
-              ¿De qué pedido es?
-            </DialogTitle>
-            <DialogDescription className="truncate text-xs">
-              {asignando?.texto
-                ? `“${asignando.texto}”`
-                : "Busca por nombre de la clienta o por número."}
-            </DialogDescription>
-          </DialogHeader>
-
           {asignando && (
             <>
-              <ComprobanteEnMiniatura
+              {/* La imagen a toda altura. Solo en horizontal; en vertical
+                  no aparece y manda la miniatura de siempre. */}
+              <ComprobanteEnGrande
                 imagen={`/api/compartido/${asignando.archivo}`}
                 esPdf={asignando.tipo === "application/pdf"}
-                creadoPor={asignando.creadoPor}
-                createdAt={asignando.createdAt}
                 onVer={() => setMirando(asignando)}
               />
 
-              <ElegirPedido
-                variante="columna"
-                pedidos={pedidos}
-                onElegir={async (orderId) => {
-                  const r = await asignarPendienteAction(asignando.id, orderId);
-                  if (r.ok) {
-                    setAsignando(null);
-                    toast.success("Comprobante asignado");
-                    comprobarYa();
-                  }
-                  return r;
-                }}
-              />
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                <DialogHeader className="shrink-0 gap-0.5 border-b px-4 py-3 pr-12 text-left">
+                  <DialogTitle className="text-base leading-tight">
+                    ¿De qué pedido es?
+                  </DialogTitle>
+                  <DialogDescription className="truncate text-xs">
+                    {asignando.texto
+                      ? `“${asignando.texto}”`
+                      : "Busca por nombre de la clienta o por número."}
+                  </DialogDescription>
+                  {/* Quién lo mandó y cuándo, en los dos giros. Estaba
+                      al lado de la miniatura, y la miniatura ya no
+                      existe: la imagen ocupa ahora el ancho entero y no
+                      deja hueco a su derecha para letra pequeña. */}
+                  <p className="truncate text-2xs text-muted-foreground">
+                    {asignando.creadoPor
+                      ? `${asignando.creadoPor} · ${formatDateTime(asignando.createdAt)}`
+                      : formatDateTime(asignando.createdAt)}
+                    {" · toca la imagen para ampliarla"}
+                  </p>
+                </DialogHeader>
+
+                {/* En vertical, la imagen a todo lo ancho y debajo de
+                    la cabecera. Se esconde sola en horizontal, donde
+                    manda la de pie de aquí arriba. */}
+                <ComprobanteArriba
+                  imagen={`/api/compartido/${asignando.archivo}`}
+                  esPdf={asignando.tipo === "application/pdf"}
+                  onVer={() => setMirando(asignando)}
+                />
+
+                <ElegirPedido
+                  variante="columna"
+                  pedidos={pedidos}
+                  onElegir={async (orderId) => {
+                    const r = await asignarPendienteAction(
+                      asignando.id,
+                      orderId
+                    );
+                    if (r.ok) {
+                      setAsignando(null);
+                      toast.success("Comprobante asignado");
+                      comprobarYa();
+                    }
+                    return r;
+                  }}
+                />
+              </div>
             </>
           )}
         </DialogContent>

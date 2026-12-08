@@ -1,53 +1,82 @@
 "use client";
 
 import { FileText, ZoomIn } from "lucide-react";
-import { formatDateTime } from "@/lib/format";
 
 /**
- * El comprobante que se está asignando: pequeño, al lado del texto.
+ * El comprobante que se está asignando, en los dos sitios donde se asigna.
  *
- * ── Por qué una miniatura y no la imagen ──
+ * ── Por qué está compartido ──
  *
- * Porque una captura de banco no se lee a ningún tamaño que quepa en un
- * diálogo: la letra con el nombre de quien pagó es diminuta y hay que
- * abrirla igual. Puesta en grande ocupaba un tercio de la pantalla para
- * no contestar la pregunta, y empujaba la lista de pedidos —que es el
- * trabajo— fuera del borde inferior.
+ * Porque hay dos pantallas que hacen lo mismo —el emergente que salta en
+ * la tablet y la lista de la bandeja— y son el mismo acto. Si se escribe
+ * dos veces, se arregla una sola.
  *
- * Así que la miniatura sirve para dos cosas: reconocer que es la que
- * llegó, y ser el botón para verla de verdad.
+ * ── Por qué dos piezas y no una ──
  *
- * ── Por qué está compartida ──
- *
- * Porque hay dos sitios donde se asigna un comprobante —el emergente que
- * salta en la tablet y la lista de la bandeja— y son el mismo acto. Si se
- * escribe dos veces, se arregla una sola.
+ * Porque una captura de banco es alta y estrecha, y la pantalla cambia de
+ * forma según cómo esté la tablet. En horizontal se planta de pie a la
+ * izquierda, con la lista de pedidos al lado. En vertical se pone arriba
+ * y la lista debajo. En las dos sale entera y lo bastante grande para
+ * leerla sin tocar nada.
  */
-export function ComprobanteEnMiniatura({
+
+/**
+ * Vertical: el comprobante arriba, entero y centrado.
+ *
+ * ── Por qué entero y no recortado ──
+ *
+ * Porque un comprobante se mira para creérselo, y creérselo es ver la
+ * hoja completa: el banco arriba, el monto, el nombre, y abajo el número
+ * de comprobante y la cuenta de destino. Enseñar solo la mitad de arriba
+ * se lee mejor —cabe más grande— pero obliga a abrir el visor justo
+ * cuando hay una duda, que es la única vez que importa.
+ *
+ * ── Lo que cuesta ──
+ *
+ * Que baja de tamaño. Una captura de teléfono mide 1080 × 2160: metida
+ * entera manda el alto, y el ancho sale a la mitad de ese alto. En la
+ * tablet de 1280 la banda se queda con unos 675 px y la imagen va a 337
+ * × 675 — lejos del 70 % que daría recortarla, pero tres veces la
+ * miniatura de 108 px que había antes; a esa escala se leen el monto, el
+ * nombre, el número de comprobante y hasta la cuenta de destino.
+ *
+ * Pide `75dvh` y no `100dvh` porque el reparto del alto en un flex no es
+ * literal: lo que la lista de pedidos no puede dar, lo cede esta banda.
+ * Pedir más de esto deja de hacer crecer la imagen y solo le quita
+ * pedidos de vista a la lista.
+ *
+ * ── Por qué se encoge ──
+ *
+ * Porque debajo hay un buscador, y al tocarlo sube el teclado y se lleva
+ * media pantalla. Si esta banda no cediera, se llevaría por delante la
+ * lista y el pie del diálogo. Pide `60dvh` y baja hasta `12rem` si hace
+ * falta; por debajo de eso ya no se leería y es mejor dejar sitio a lo
+ * otro.
+ */
+export function ComprobanteArriba({
   imagen,
   esPdf,
-  creadoPor,
-  createdAt,
   onVer,
 }: {
   imagen: string;
   esPdf: boolean;
-  creadoPor?: string | null;
-  createdAt: string;
   onVer: () => void;
 }) {
   return (
-    <div className="flex shrink-0 items-center gap-3 border-b bg-muted/30 px-4 py-2.5">
+    <div className="relative flex h-[75dvh] min-h-[12rem] shrink items-stretch justify-center overflow-hidden border-b bg-muted/40 min-[900px]:landscape:hidden">
       <button
         type="button"
         onClick={onVer}
-        className="group relative h-[150px] w-[108px] shrink-0 overflow-hidden rounded-md border bg-white"
+        className="group relative cursor-zoom-in overflow-hidden"
         aria-label="Ver el comprobante en grande"
       >
         {esPdf ? (
-          <span className="flex size-full flex-col items-center justify-center gap-1 bg-muted/40">
-            <FileText className="size-7 text-muted-foreground" />
-            <span className="text-2xs font-medium">PDF</span>
+          <span className="flex h-full w-[18rem] flex-col items-center justify-center gap-2 bg-muted/40 px-4 text-center">
+            <FileText className="size-10 text-muted-foreground" />
+            <span className="text-sm font-medium">Comprobante en PDF</span>
+            <span className="text-2xs text-muted-foreground">
+              Tócalo para abrirlo
+            </span>
           </span>
         ) : (
           /*
@@ -60,30 +89,90 @@ export function ComprobanteEnMiniatura({
             src={imagen}
             alt="Comprobante recibido"
             /*
-              Recortada por arriba, no encogida entera. En una captura de
-              banco lo que identifica el pago —el logo, el monto, el
-              nombre— está en el tercio de arriba; el resto es el pie
-              legal. Con `contain` se veía la hoja completa, ilegible.
+              `h-full w-auto`: manda el alto y el ancho sale solo, que es
+              lo que deja ver la hoja entera sin deformarla. El tope de
+              ancho es para la foto apaisada que también llega alguna vez
+              —una pantalla de ordenador, un recibo fotografiado de
+              lado—, que si no se comería la banda a lo ancho.
             */
-            className="size-full object-cover object-top"
+            className="h-full w-auto max-w-full object-contain"
           />
         )}
-        <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-black/55 py-1 text-2xs text-white">
-          <ZoomIn className="size-3" /> Ver
-        </span>
       </button>
 
-      <div className="min-w-0 text-sm leading-snug">
-        <p className="font-medium">Comprobante recibido</p>
-        <p className="mt-0.5 text-xs text-muted-foreground">
-          {creadoPor
-            ? `${creadoPor} · ${formatDateTime(createdAt)}`
-            : formatDateTime(createdAt)}
-        </p>
-        <p className="mt-1.5 text-2xs text-muted-foreground">
-          Toca la imagen para verla en grande.
-        </p>
-      </div>
+      {/*
+        El aviso de que se puede ampliar, siempre puesto y no al pasar el
+        ratón: aquí quien mira es un dedo, y un dedo no hace hover. Va en
+        la esquina de la banda y no sobre la imagen, que ahora se enseña
+        entera justamente para no taparle nada.
+      */}
+      <span className="pointer-events-none absolute bottom-2 right-2 flex items-center gap-1 rounded-md bg-background/85 px-2 py-1 text-2xs text-muted-foreground">
+        <ZoomIn className="size-3" /> Toca para ampliarla
+      </span>
+    </div>
+  );
+}
+
+/**
+ * Horizontal: el mismo comprobante, de pie y a toda la altura.
+ *
+ * ── Para qué ──
+ *
+ * Para que en una tablet en horizontal no haga falta abrir nada. Ahí
+ * sobra alto —setecientos y pico píxeles— y lo que falta es ancho, que
+ * es justo al revés de lo que pide una captura de banco: alta y
+ * estrecha. Puesta de pie a la izquierda ocupa un sitio que de todas
+ * formas iba a quedar vacío, y el monto y el nombre se leen sin tocar
+ * nada.
+ *
+ * Tocarla abre el visor igual, que es donde se lee la letra pequeña del
+ * pie —el número de comprobante— que a este tamaño todavía queda justa.
+ */
+export function ComprobanteEnGrande({
+  imagen,
+  esPdf,
+  onVer,
+}: {
+  imagen: string;
+  esPdf: boolean;
+  onVer: () => void;
+}) {
+  return (
+    <div className="hidden shrink-0 items-stretch border-r bg-muted/30 p-3 min-[900px]:landscape:flex">
+      <button
+        type="button"
+        onClick={onVer}
+        className="group relative flex cursor-zoom-in items-center justify-center overflow-hidden rounded-md border bg-white"
+        aria-label="Ver el comprobante en grande"
+      >
+        {esPdf ? (
+          <span className="flex h-full w-[16rem] flex-col items-center justify-center gap-2 bg-muted/40 px-4 text-center">
+            <FileText className="size-10 text-muted-foreground" />
+            <span className="text-sm font-medium">Comprobante en PDF</span>
+            <span className="text-2xs text-muted-foreground">
+              Tócalo para abrirlo
+            </span>
+          </span>
+        ) : (
+          /*
+            `h-full w-auto`: manda el alto y el ancho sale solo.
+
+            Así una captura de teléfono se planta de pie y ocupa todo lo
+            que el diálogo le deje, y una foto apaisada —que también
+            llega alguna— no se estira a lo ancho sin fin: para eso está
+            el tope.
+          */
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={imagen}
+            alt="Comprobante recibido"
+            className="h-full w-auto max-w-[26rem] object-contain"
+          />
+        )}
+        <span className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-black/55 py-1 text-2xs text-white opacity-0 transition-opacity group-hover:opacity-100">
+          <ZoomIn className="size-3" /> Ampliar
+        </span>
+      </button>
     </div>
   );
 }
