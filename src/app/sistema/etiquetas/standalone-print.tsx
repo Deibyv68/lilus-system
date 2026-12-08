@@ -279,7 +279,8 @@ export function StandalonePrint({
           url={previewUrl}
           label="Vista de la etiqueta real"
           aspectRatio="1 / 1"
-          maxWidth={220}
+          maxWidth={380}
+          landscapeHeight={340}
         />
       )}
 

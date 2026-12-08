@@ -24,14 +24,22 @@ export default async function BatchPrintPage({
         </Link>
       </div>
 
-      <PageHeader
-        title="Impresión por lote"
-        description={
-          ids.length > 0
-            ? `Imprimiendo etiquetas de ${ids.length} pedido${ids.length === 1 ? "" : "s"} agrupadas por tipo`
-            : "Sin pedidos seleccionados"
-        }
-      />
+      {/*
+        En horizontal esta cabecera se va, igual que en el asistente de un
+        solo pedido: decía lo mismo que la línea del paso que viene justo
+        debajo, y ochenta píxeles de los 640 de la tablet apaisada valen
+        más dándoselos a la etiqueta. En vertical se queda.
+      */}
+      <div className="min-[900px]:landscape:hidden">
+        <PageHeader
+          title="Impresión por lote"
+          description={
+            ids.length > 0
+              ? `Imprimiendo etiquetas de ${ids.length} pedido${ids.length === 1 ? "" : "s"} agrupadas por tipo`
+              : "Sin pedidos seleccionados"
+          }
+        />
+      </div>
 
       {ids.length === 0 ? (
         <div className="rounded-2xl border-2 border-dashed p-10 text-center">

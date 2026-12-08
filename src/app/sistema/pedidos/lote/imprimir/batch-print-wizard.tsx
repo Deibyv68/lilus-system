@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -484,6 +485,17 @@ function BatchPrintCore({
 
       <SlideProgress slides={slides} currentIdx={subIdx} />
 
+      {/*
+        En horizontal, la etiqueta a un lado y lo que se toca al otro —
+        el mismo reparto que el asistente de un solo pedido, porque es la
+        misma pantalla con más etiquetas detrás. En vertical no se toca.
+      */}
+      <div
+        className={cn(
+          "space-y-5",
+          "min-[900px]:landscape:grid min-[900px]:landscape:grid-cols-[minmax(0,1fr)_20rem] min-[900px]:landscape:items-start min-[900px]:landscape:gap-6 min-[900px]:landscape:space-y-0!"
+        )}
+      >
       {/* Preview del PDF real (de la primera etiqueta del lote) */}
       {items[0] &&
         (() => {
@@ -495,7 +507,8 @@ function BatchPrintCore({
                 url={`/api/orders/${sampleId}/shipping-label`}
                 label={`Envío 4×6 · ${items[0].orderNumber}`}
                 aspectRatio="4 / 6"
-                maxWidth={180}
+                maxWidth={440}
+                landscapeHeight={470}
               />
             );
           }
@@ -509,7 +522,8 @@ function BatchPrintCore({
                 url={`/api/orders/${sampleId}/product-labels?${params}`}
                 label={`Producto · ${items[0].orderNumber}`}
                 aspectRatio="1 / 1"
-                maxWidth={220}
+                maxWidth={380}
+                landscapeHeight={360}
               />
             );
           }
@@ -519,7 +533,8 @@ function BatchPrintCore({
                 url={`/api/orders/${sampleId}/expiry-labels?unitIndex=${sampleUnitIdx}`}
                 label={`Caducidad · ${items[0].orderNumber}`}
                 aspectRatio="2 / 1"
-                maxWidth={260}
+                maxWidth={540}
+                landscapeHeight={260}
               />
             );
           }
@@ -533,13 +548,20 @@ function BatchPrintCore({
                 url={`/api/orders/${sampleId}/box-logo?${params}`}
                 label="Logo para caja 2×2"
                 aspectRatio="1 / 1"
-                maxWidth={220}
+                maxWidth={380}
+                landscapeHeight={360}
               />
             );
           }
           return null;
         })()}
 
+      {/*
+        La segunda columna: la lista de lo que va a salir y los botones.
+        En vertical este div no existe para la maqueta —`contents`— y sus
+        hijos caen uno debajo de otro como siempre.
+      */}
+      <div className="contents min-[900px]:landscape:block min-[900px]:landscape:space-y-4">
       {/* Resumen de qué se va a imprimir */}
       <div className="rounded-lg border bg-muted/30 p-3">
         <p className="text-xs font-medium text-muted-foreground mb-2">
@@ -642,6 +664,8 @@ function BatchPrintCore({
             </>
           )}
         </Button>
+      </div>
+      </div>
       </div>
 
       {/* Dialog una a una */}
