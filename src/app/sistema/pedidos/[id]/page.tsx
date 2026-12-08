@@ -262,8 +262,13 @@ export default async function OrderDetailPage({
         y esa es exactamente la pantalla del problema: con la barra
         lateral puesta, 1280 todavía no da para tres.
       */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 min-[1400px]:grid-cols-3!">
-        <div className="space-y-6 min-[1400px]:col-span-2!">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        {/*
+          La primera columna lleva lo que se consulta; la segunda, lo que
+          se toca. Productos y las unidades a producir se miran y se
+          dejan; el estado y el pago son los que tienen botones.
+        */}
+        <div className="space-y-6">
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center justify-between">
@@ -394,7 +399,19 @@ export default async function OrderDetailPage({
           </Card>
         </div>
 
-        <div className="space-y-6">
+      {/*
+        `contents` en vez de una columna.
+
+        En vertical esto es lo de siempre: una caja con sus tarjetas, una
+        debajo de otra. En horizontal el div desaparece de la maqueta y
+        sus tarjetas pasan a ser casillas de la rejilla —que es lo que
+        hace falta para que el pago pueda ocupar las dos columnas sin
+        irse al final de la página.
+
+        Sin esto habría que sacar las tarjetas del div a mano, y el
+        orden en vertical dejaría de ser este.
+      */}
+        <div className="space-y-6 lg:contents lg:space-y-0">
           <Card>
             <CardHeader>
               <CardTitle>Estado del pedido</CardTitle>
@@ -556,16 +573,18 @@ export default async function OrderDetailPage({
             obligaría a bajar, mirar, subir y acordarse, que es donde se
             cuela el error de confirmar el pedido equivocado.
           */}
-          <Pago
-            orderId={order.id}
-            total={order.total}
-            estadoPedido={order.status}
-            comprobantes={order.comprobantes}
-            repetidos={repetidos}
-            pedido={paraMensaje}
-            telefono={order.customer.phone}
-            telefonoContacto={order.customer.contactPhone}
-          />
+          <div className="lg:col-span-2">
+            <Pago
+              orderId={order.id}
+              total={order.total}
+              estadoPedido={order.status}
+              comprobantes={order.comprobantes}
+              repetidos={repetidos}
+              pedido={paraMensaje}
+              telefono={order.customer.phone}
+              telefonoContacto={order.customer.contactPhone}
+            />
+          </div>
 
           <Card>
             <CardHeader>

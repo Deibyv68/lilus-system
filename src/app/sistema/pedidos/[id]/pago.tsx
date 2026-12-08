@@ -430,7 +430,7 @@ function Comprobante({
   const abierto = sinRevisar || revisando;
 
   return (
-    <div className="rounded-md border bg-muted/40 p-2.5 space-y-2">
+    <div className="@container rounded-md border bg-muted/40 p-2.5">
       {/*
         La imagen primero y a tamaño mirable, no detrás de un enlace.
 
@@ -439,274 +439,295 @@ function Comprobante({
         acordarse del número es pedirle que haga de memoria lo único que
         importa aquí.
       */}
-      <div className="relative">
-        {/*
-          El PDF sigue abriéndose aparte: el visor pinta una imagen, y un
-          PDF dentro de un <img> no se ve.
-        */}
-        {c.tipo === "application/pdf" ? (
-          <a
-            href={`/api/comprobante/${c.id}`}
-            target="_blank"
-            rel="noreferrer"
-            className="flex items-center gap-2 rounded-md border bg-background px-3 py-4 text-sm hover:border-primary/50"
-          >
-            <Paperclip className="size-4 text-muted-foreground" />
-            Comprobante en PDF · tócalo para abrirlo
-          </a>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setMirando(true)}
-            className="group block w-full cursor-zoom-in text-left"
-            title="Verlo en grande"
-          >
+      {/*
+        En horizontal, la imagen a un lado y lo que hay que escribir al
+        otro.
+
+        El gesto de esta pantalla es copiar cuatro cifras de una captura
+        del banco. Con la imagen arriba y los campos abajo hay que subir
+        a mirar, bajar a escribir y acordarse por el camino —cuatro
+        veces, una por campo— y ahí es donde se teclea el número de
+        otro comprobante.
+
+        Se mide la ficha, no la ventana: solo se parte en dos cuando la
+        tarjeta pasa de 576 px, que es cuando el pago ocupa el ancho
+        entero. Y solo en horizontal: en vertical la pantalla es
+        estrecha y alta, ahí lo que toca es una cosa debajo de otra.
+      */}
+      <div className="flex flex-col gap-2 @xl:landscape:flex-row @xl:landscape:gap-4">
+        <div className="@xl:landscape:w-[44%] @xl:landscape:shrink-0">
+          <div className="relative">
             {/*
-              Con <img> y no con next/image: el optimizador pediría la
-              imagen desde el servidor, sin la cookie de sesión, y la ruta
-              le respondería 404. Aquí la pide el navegador, que sí la lleva.
+              El PDF sigue abriéndose aparte: el visor pinta una imagen, y un
+              PDF dentro de un <img> no se ve.
             */}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={`/api/comprobante/${c.id}`}
-              alt="Comprobante de pago"
+            {c.tipo === "application/pdf" ? (
+              <a
+                href={`/api/comprobante/${c.id}`}
+                target="_blank"
+                rel="noreferrer"
+                className="flex items-center gap-2 rounded-md border bg-background px-3 py-4 text-sm hover:border-primary/50"
+              >
+                <Paperclip className="size-4 text-muted-foreground" />
+                Comprobante en PDF · tócalo para abrirlo
+              </a>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setMirando(true)}
+                className="group block w-full cursor-zoom-in text-left"
+                title="Verlo en grande"
+              >
+                {/*
+                  Con <img> y no con next/image: el optimizador pediría la
+                  imagen desde el servidor, sin la cookie de sesión, y la ruta
+                  le respondería 404. Aquí la pide el navegador, que sí la lleva.
+                */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={`/api/comprobante/${c.id}`}
+                  alt="Comprobante de pago"
+                  /*
+                    Difuminada mientras se lee, y se aclara sola al terminar.
+
+                    Antes esto era un «· leyendo…» de ocho píxeles al pie. Era
+                    cierto y no servía de nada: no se veía, no parecía que
+                    algo estuviera pasando, y sobre todo no se entendía que
+                    iba a aparecer información sin hacer nada.
+
+                    Una imagen borrosa que se aclara dice las dos cosas sin
+                    una palabra: hay algo en marcha, y va a terminar.
+                  */
+                  className={`w-full rounded-md border bg-white object-contain transition-[filter,opacity] duration-500 group-hover:border-primary/50 ${
+                    esperando ? "opacity-60 blur-[3px]" : ""
+                  }`}
+                  /*
+                    420 px, y el resto lo hace el visor.
+
+                    Una captura de banco es mucho más alta que ancha, así que
+                    nunca llega a ocupar el ancho de la columna: su tamaño
+                    aquí lo decide este tope, no la rejilla de la página. Y
+                    subirlo no sirve de nada en la tablet, donde la pantalla
+                    útil son 640 px de alto. Para leer el número se toca la
+                    imagen y se abre el visor, que hace zoom.
+                  */
+                  style={{ maxHeight: 420 }}
+                />
+              </button>
+            )}
+
+            {esperando && (
               /*
-                Difuminada mientras se lee, y se aclara sola al terminar.
-
-                Antes esto era un «· leyendo…» de ocho píxeles al pie. Era
-                cierto y no servía de nada: no se veía, no parecía que
-                algo estuviera pasando, y sobre todo no se entendía que
-                iba a aparecer información sin hacer nada.
-
-                Una imagen borrosa que se aclara dice las dos cosas sin
-                una palabra: hay algo en marcha, y va a terminar.
+                Encima de la imagen y no debajo: es donde está mirando quien
+                acaba de subirla. `pointer-events-none` para no robarle el
+                clic al enlace de abrir en grande.
               */
-              className={`w-full rounded-md border bg-white object-contain transition-[filter,opacity] duration-500 group-hover:border-primary/50 ${
-                esperando ? "opacity-60 blur-[3px]" : ""
-              }`}
-              /*
-                420 px, y el resto lo hace el visor.
-
-                Una captura de banco es mucho más alta que ancha, así que
-                nunca llega a ocupar el ancho de la columna: su tamaño
-                aquí lo decide este tope, no la rejilla de la página. Y
-                subirlo no sirve de nada en la tablet, donde la pantalla
-                útil son 640 px de alto. Para leer el número se toca la
-                imagen y se abre el visor, que hace zoom.
-              */
-              style={{ maxHeight: 420 }}
-            />
-          </button>
-        )}
-
-        {esperando && (
-          /*
-            Encima de la imagen y no debajo: es donde está mirando quien
-            acaba de subirla. `pointer-events-none` para no robarle el
-            clic al enlace de abrir en grande.
-          */
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-            <span className="flex items-center gap-2 rounded-full bg-background/90 px-3 py-1.5 text-xs font-medium shadow-sm">
-              <Loader2 className="size-3.5 animate-spin" />
-              Leyendo el comprobante…
-            </span>
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                <span className="flex items-center gap-2 rounded-full bg-background/90 px-3 py-1.5 text-xs font-medium shadow-sm">
+                  <Loader2 className="size-3.5 animate-spin" />
+                  Leyendo el comprobante…
+                </span>
+              </div>
+            )}
           </div>
-        )}
-      </div>
+        </div>
 
-      {repetidos.map((r) => (
-        <Link
-          key={r.orderId}
-          href={`/sistema/pedidos/${r.orderId}`}
-          className="flex items-start gap-1.5 rounded bg-red-50 px-2 py-1.5 text-xs text-red-900 hover:underline dark:bg-red-950/50 dark:text-red-200"
-        >
-          <AlertTriangle className="mt-px size-3.5 shrink-0" />
-          <span>Este mismo número ya se usó en {r.orderNumber}</span>
-        </Link>
-      ))}
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          {repetidos.map((r) => (
+            <Link
+              key={r.orderId}
+              href={`/sistema/pedidos/${r.orderId}`}
+              className="flex items-start gap-1.5 rounded bg-red-50 px-2 py-1.5 text-xs text-red-900 hover:underline dark:bg-red-950/50 dark:text-red-200"
+            >
+              <AlertTriangle className="mt-px size-3.5 shrink-0" />
+              <span>Este mismo número ya se usó en {r.orderNumber}</span>
+            </Link>
+          ))}
 
-      <PreviewLightbox
-        open={mirando}
-        onClose={() => setMirando(false)}
-        imageUrl={`/api/comprobante/${c.id}`}
-        title="Comprobante de pago"
-      />
-
-      {abierto ? (
-        <FormularioDeRevision
-          comprobante={c}
-          numeroDelQr={numeroDelQr}
-          lectura={lectura}
-          esperando={esperando}
-          seRindio={seRindio}
-          falta={falta}
-          trabajando={trabajando}
-          onCancelar={revisando ? () => setRevisando(false) : null}
-          onConfirmar={(datos) =>
-            empezar(async () => {
-              const r = await confirmarComprobanteAction(c.id, datos);
-              if (!r.ok) {
-                toast.error(r.error);
-                return;
-              }
-              toast.success("Confirmado");
-              setRevisando(false);
-              router.refresh();
-            })
-          }
-          onDescartar={() =>
-            empezar(async () => {
-              const r = await descartarComprobanteAction(c.id);
-              if (!r.ok) {
-                toast.error(r.error);
-                return;
-              }
-              toast.success("Marcado como que no cuenta");
-              setRevisando(false);
-              router.refresh();
-            })
-          }
-        />
-      ) : c.aceptado ? (
-        <div className="space-y-1 text-xs">
-          <p className="flex items-center gap-1.5 font-medium text-emerald-700 dark:text-emerald-400">
-            <Check className="size-3.5" />
-            Cuenta {formatCurrency(c.montoConfirmado ?? 0)}
-          </p>
-          <Detalles
-            banco={c.bancoConfirmado}
-            numero={c.numeroConfirmado}
-            fecha={c.fechaConfirmada}
+          <PreviewLightbox
+            open={mirando}
+            onClose={() => setMirando(false)}
+            imageUrl={`/api/comprobante/${c.id}`}
+            title="Comprobante de pago"
           />
-          {c.revisadoPor && (
-            <p className="text-muted-foreground">
-              Revisado por {c.revisadoPor}
-            </p>
-          )}
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-7 px-2 text-xs"
-            onClick={() => setRevisando(true)}
-          >
-            <Pencil className="size-3" /> Cambiar
-          </Button>
-        </div>
-      ) : (
-        <div className="space-y-1 text-xs">
-          <p className="flex items-center gap-1.5 font-medium text-muted-foreground">
-            <X className="size-3.5" />
-            No cuenta
-            {c.revisadoPor && ` · ${c.revisadoPor}`}
-          </p>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-7 px-2 text-xs"
-            disabled={trabajando}
-            onClick={() =>
-              empezar(async () => {
-                await reabrirComprobanteAction(c.id);
-                router.refresh();
-              })
-            }
-          >
-            <RotateCcw className="size-3" /> Volver a revisarlo
-          </Button>
-        </div>
-      )}
 
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <p className="text-2xs text-muted-foreground">
-          Subido el {formatDateTime(c.createdAt)}
-        </p>
-
-        <div className="ml-auto flex items-center gap-1">
-          {/*
-            Leer el QR solo tiene sentido en una imagen. Un PDF no se
-            puede decodificar en el navegador sin traerse un lector
-            entero, y los PDF son la minoría.
-          */}
-          {/*
-            Volver a leer, para cuando la primera vez no salió bien.
-
-            El OCR mejora con el tiempo y los comprobantes viejos se
-            quedan con la lectura del día que se subieron. Sin esto habría
-            que borrarlos y volverlos a subir para que los mirara otra
-            vez, perdiendo la fecha y lo ya confirmado.
-
-            No aparece mientras está leyendo: pedirle que relea algo que
-            está leyendo no adelanta nada y deja la rueda girando dos
-            veces.
-          */}
-          {c.tipo !== "application/pdf" && !esperando && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-7 px-2 text-xs"
-              disabled={trabajando}
-              onClick={() =>
+          {abierto ? (
+            <FormularioDeRevision
+              comprobante={c}
+              numeroDelQr={numeroDelQr}
+              lectura={lectura}
+              esperando={esperando}
+              seRindio={seRindio}
+              falta={falta}
+              trabajando={trabajando}
+              onCancelar={revisando ? () => setRevisando(false) : null}
+              onConfirmar={(datos) =>
                 empezar(async () => {
-                  const r = await releerComprobanteAction(c.id);
+                  const r = await confirmarComprobanteAction(c.id, datos);
                   if (!r.ok) {
                     toast.error(r.error);
                     return;
                   }
-                  toast.success("Leyéndolo otra vez…");
+                  toast.success("Confirmado");
+                  setRevisando(false);
                   router.refresh();
                 })
               }
-            >
-              <RefreshCw className="size-3.5" /> Volver a leer
-            </Button>
-          )}
-
-          {c.tipo !== "application/pdf" && (
-            <LeerQrDelComprobante
-              src={`/api/comprobante/${c.id}`}
-              onNumero={setNumeroDelQr}
-            />
-          )}
-
-          {/*
-            Borrar no es lo mismo que «No cuenta».
-
-            «No cuenta» aparta el comprobante y guarda la imagen a
-            propósito. Borrar es para lo que no debería estar: la foto
-            que se subió al pedido equivocado, la que se coló de la
-            galería. Por eso pide confirmación — es lo único de esta
-            pantalla que no tiene vuelta atrás.
-          */}
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-7 px-2 text-xs text-muted-foreground hover:text-destructive"
-            disabled={trabajando}
-            onClick={() => {
-              if (
-                !confirm(
-                  "¿Borrar este comprobante? Se elimina también la imagen, y eso no se puede deshacer."
-                )
-              ) {
-                return;
+              onDescartar={() =>
+                empezar(async () => {
+                  const r = await descartarComprobanteAction(c.id);
+                  if (!r.ok) {
+                    toast.error(r.error);
+                    return;
+                  }
+                  toast.success("Marcado como que no cuenta");
+                  setRevisando(false);
+                  router.refresh();
+                })
               }
-              empezar(async () => {
-                const r = await borrarComprobanteAction(c.id);
-                if (!r.ok) {
-                  toast.error(r.error);
-                  return;
+            />
+          ) : c.aceptado ? (
+            <div className="space-y-1 text-xs">
+              <p className="flex items-center gap-1.5 font-medium text-emerald-700 dark:text-emerald-400">
+                <Check className="size-3.5" />
+                Cuenta {formatCurrency(c.montoConfirmado ?? 0)}
+              </p>
+              <Detalles
+                banco={c.bancoConfirmado}
+                numero={c.numeroConfirmado}
+                fecha={c.fechaConfirmada}
+              />
+              {c.revisadoPor && (
+                <p className="text-muted-foreground">
+                  Revisado por {c.revisadoPor}
+                </p>
+              )}
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2 text-xs"
+                onClick={() => setRevisando(true)}
+              >
+                <Pencil className="size-3" /> Cambiar
+              </Button>
+            </div>
+          ) : (
+            <div className="space-y-1 text-xs">
+              <p className="flex items-center gap-1.5 font-medium text-muted-foreground">
+                <X className="size-3.5" />
+                No cuenta
+                {c.revisadoPor && ` · ${c.revisadoPor}`}
+              </p>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2 text-xs"
+                disabled={trabajando}
+                onClick={() =>
+                  empezar(async () => {
+                    await reabrirComprobanteAction(c.id);
+                    router.refresh();
+                  })
                 }
-                toast.success("Comprobante borrado");
-                router.refresh();
-              });
-            }}
-          >
-            <Trash2 className="size-3.5" /> Borrar
-          </Button>
+              >
+                <RotateCcw className="size-3" /> Volver a revisarlo
+              </Button>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <p className="text-2xs text-muted-foreground">
+              Subido el {formatDateTime(c.createdAt)}
+            </p>
+
+            <div className="ml-auto flex items-center gap-1">
+              {/*
+                Leer el QR solo tiene sentido en una imagen. Un PDF no se
+                puede decodificar en el navegador sin traerse un lector
+                entero, y los PDF son la minoría.
+              */}
+              {/*
+                Volver a leer, para cuando la primera vez no salió bien.
+
+                El OCR mejora con el tiempo y los comprobantes viejos se
+                quedan con la lectura del día que se subieron. Sin esto habría
+                que borrarlos y volverlos a subir para que los mirara otra
+                vez, perdiendo la fecha y lo ya confirmado.
+
+                No aparece mientras está leyendo: pedirle que relea algo que
+                está leyendo no adelanta nada y deja la rueda girando dos
+                veces.
+              */}
+              {c.tipo !== "application/pdf" && !esperando && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 px-2 text-xs"
+                  disabled={trabajando}
+                  onClick={() =>
+                    empezar(async () => {
+                      const r = await releerComprobanteAction(c.id);
+                      if (!r.ok) {
+                        toast.error(r.error);
+                        return;
+                      }
+                      toast.success("Leyéndolo otra vez…");
+                      router.refresh();
+                    })
+                  }
+                >
+                  <RefreshCw className="size-3.5" /> Volver a leer
+                </Button>
+              )}
+
+              {c.tipo !== "application/pdf" && (
+                <LeerQrDelComprobante
+                  src={`/api/comprobante/${c.id}`}
+                  onNumero={setNumeroDelQr}
+                />
+              )}
+
+              {/*
+                Borrar no es lo mismo que «No cuenta».
+
+                «No cuenta» aparta el comprobante y guarda la imagen a
+                propósito. Borrar es para lo que no debería estar: la foto
+                que se subió al pedido equivocado, la que se coló de la
+                galería. Por eso pide confirmación — es lo único de esta
+                pantalla que no tiene vuelta atrás.
+              */}
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2 text-xs text-muted-foreground hover:text-destructive"
+                disabled={trabajando}
+                onClick={() => {
+                  if (
+                    !confirm(
+                      "¿Borrar este comprobante? Se elimina también la imagen, y eso no se puede deshacer."
+                    )
+                  ) {
+                    return;
+                  }
+                  empezar(async () => {
+                    const r = await borrarComprobanteAction(c.id);
+                    if (!r.ok) {
+                      toast.error(r.error);
+                      return;
+                    }
+                    toast.success("Comprobante borrado");
+                    router.refresh();
+                  });
+                }}
+              >
+                <Trash2 className="size-3.5" /> Borrar
+              </Button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -1011,9 +1032,19 @@ function Subir({
         El `label` es el botón y el `input` va escondido: a un campo de
         archivo no se le puede dar forma, y el de fábrica desentona con
         todo lo demás.
+
+        Y el `relative` del label no es adorno. `sr-only` pone el input en
+        `position: absolute` sin decirle dónde, así que se ancla al
+        primer antepasado posicionado —y si no hay ninguno, al `body`.
+        Entonces el `overflow` del panel ya no lo recorta: ese cuadrito
+        de un píxel se queda colgando a la altura que le toca dentro de
+        la página y estira el documento hasta ahí. En la tablet en
+        horizontal eso eran 845 px de blanco debajo del panel, y toda la
+        interfaz —barra lateral incluida— deslizando hacia arriba. Con
+        el label de ancla, el input queda dentro y lo recorta quien debe.
       */}
       <label
-        className={`flex cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed px-3 py-2.5 text-xs text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground ${
+        className={`relative flex cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed px-3 py-2.5 text-xs text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground ${
           subiendo ? "pointer-events-none opacity-60" : ""
         }`}
       >

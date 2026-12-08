@@ -103,7 +103,19 @@ export function Sidebar({
         </div>
       </div>
 
-      <nav className="p-2 flex-1 space-y-1 overflow-y-auto">
+      {/*
+        `min-h-0` no es decorativo, igual que el `min-w-0` del layout.
+
+        Un hijo de un flex en columna tiene `min-height: auto`: se niega a
+        encogerse por debajo de su contenido. Con quince enlaces y una
+        pantalla de 640 px —la tablet en horizontal— esta lista mide más
+        que la barra, la barra mide más que la ventana, y el
+        `overflow-y-auto` de aquí no llega a actuar nunca porque nadie la
+        obligó a caber. Lo que se ve entonces es que la página entera se
+        desplaza hacia arriba y debajo del panel queda un pliego en
+        blanco.
+      */}
+      <nav className="p-2 min-h-0 flex-1 space-y-1 overflow-y-auto">
         {nav.map(({ href, label, icon: Icon, accent, insignia }) => {
           const active =
             href === "/sistema"
