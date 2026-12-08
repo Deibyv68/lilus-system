@@ -21,7 +21,7 @@ const soloTienda = process.env.SOLO_TIENDA === "1";
   Ahí se cambian por un módulo que lanza si alguien los llama. Es seguro
   porque los tres cuelgan solo del panel, y el panel no va a la nube.
 */
-const NATIVOS = ["sharp", "tesseract.js", "pdf-to-png-converter", "pdfjs-dist", "@napi-rs/canvas"];
+const NATIVOS = ["sharp", "tesseract.js", "pdfjs-dist", "@napi-rs/canvas"];
 
 /* Relativo a la raíz de Turbopack: una ruta absoluta la lee como
    «./home/...» y no encuentra nada. */
@@ -42,7 +42,7 @@ const nextConfig: NextConfig = {
       la primera imagen de un comprobante, que es el peor momento para
       enterarse.
     */
-    ...(soloTienda ? [] : ["sharp", "pdf-to-png-converter", "pdfjs-dist", "@napi-rs/canvas"]),
+    ...(soloTienda ? [] : ["sharp", "pdfjs-dist", "@napi-rs/canvas"]),
     /*
       Tesseract lanza un worker de Node y resuelve su ruta en tiempo de
       ejecución. Empaquetado, esa ruta apunta a la raíz virtual del

@@ -2,6 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { guardar, leer, borrar } from "./almacen";
+import { pdfAImagen } from "./pdf-to-png";
 
 /**
  * Dónde viven los comprobantes de pago.
@@ -68,20 +69,46 @@ export async function guardarComprobante(
     throw new Error("El archivo pesa más de 8 MB. Manda una foto más liviana.");
   }
 
+  let bytes = new Uint8Array(await file.arrayBuffer());
+  let tipo = file.type;
+  let extensionFinal = extension;
+
+  /*
+    Un PDF entra como imagen.
+
+    Algunos bancos mandan el comprobante en PDF, y desde ese momento el
+    archivo dejaba de verse en todo el camino: un cuadro gris que decía
+    «Comprobante en PDF» en el teléfono, otro en la tablet y un enlace en
+    el pedido. Tres pantallas hechas para leer el monto sin tocar nada, y
+    el PDF las dejaba a todas sin nada que enseñar.
+
+    Así que se dibuja aquí, una sola vez y al entrar, y lo que se guarda
+    es la imagen. A partir de ahí no hay caso aparte: es un comprobante
+    como cualquier otro.
+
+    Si no se puede —un PDF de varias hojas, que no se parte; o la
+    conversión falla— se guarda el PDF tal cual y todo sigue como antes.
+    Recibir el comprobante importa más que verlo bonito.
+  */
+  if (file.type === "application/pdf") {
+    const imagen = await pdfAImagen(bytes);
+    if (imagen) {
+      bytes = new Uint8Array(imagen);
+      tipo = "image/png";
+      extensionFinal = "png";
+    }
+  }
+
   /*
     El nombre lo pone el servidor, nunca quien sube.
 
     Un nombre de archivo que viene de fuera puede traer `../` y escribir
     donde no debe. Con un UUID no hay nada que sanear.
   */
-  const archivo = `${randomUUID()}.${extension}`;
-  await guardar(
-    clave(archivo),
-    new Uint8Array(await file.arrayBuffer()),
-    file.type
-  );
+  const archivo = `${randomUUID()}.${extensionFinal}`;
+  await guardar(clave(archivo), bytes, tipo);
 
-  return { archivo, tipo: file.type, bytes: file.size };
+  return { archivo, tipo, bytes: bytes.byteLength };
 }
 
 /**
