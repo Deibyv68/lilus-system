@@ -21,6 +21,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { PreviewLightbox } from "@/components/preview-lightbox";
 import { formatCurrency, formatDateTime } from "@/lib/format";
 import { estadoDePago } from "@/lib/pago-del-pedido";
 import {
@@ -405,6 +406,17 @@ function Comprobante({
   const [numeroDelQr, setNumeroDelQr] = useState<string | null>(null);
 
   /*
+    El visor va aquí dentro, no en otra pestaña.
+
+    La tablet del mostrador corre un Chromium sin barra ni pestañas: un
+    `target="_blank"` abre algo de lo que no hay forma visible de volver.
+    Y aunque la hubiera, el gesto de esta pantalla es comparar una cifra
+    con la imagen, no irse a otro sitio. El visor que ya usa la bandeja
+    hace zoom y se cierra con un toque.
+  */
+  const [mirando, setMirando] = useState(false);
+
+  /*
     Los PDF no se leen —Tesseract lee imágenes— y uno ya leído no se
     vuelve a leer. En los dos casos no hay nada que esperar.
   */
@@ -428,25 +440,33 @@ function Comprobante({
         importa aquí.
       */}
       <div className="relative">
-        <a
-          href={`/api/comprobante/${c.id}`}
-          target="_blank"
-          rel="noreferrer"
-          className="block group"
-          title="Abrir en tamaño completo"
-        >
-          {c.tipo === "application/pdf" ? (
-            <div className="flex items-center gap-2 rounded-md border bg-background px-3 py-4 text-sm group-hover:border-primary/50">
-              <Paperclip className="size-4 text-muted-foreground" />
-              Comprobante en PDF · tócalo para abrirlo
-            </div>
-          ) : (
-            /*
+        {/*
+          El PDF sigue abriéndose aparte: el visor pinta una imagen, y un
+          PDF dentro de un <img> no se ve.
+        */}
+        {c.tipo === "application/pdf" ? (
+          <a
+            href={`/api/comprobante/${c.id}`}
+            target="_blank"
+            rel="noreferrer"
+            className="flex items-center gap-2 rounded-md border bg-background px-3 py-4 text-sm hover:border-primary/50"
+          >
+            <Paperclip className="size-4 text-muted-foreground" />
+            Comprobante en PDF · tócalo para abrirlo
+          </a>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setMirando(true)}
+            className="group block w-full cursor-zoom-in text-left"
+            title="Verlo en grande"
+          >
+            {/*
               Con <img> y no con next/image: el optimizador pediría la
               imagen desde el servidor, sin la cookie de sesión, y la ruta
               le respondería 404. Aquí la pide el navegador, que sí la lleva.
-            */
-            // eslint-disable-next-line @next/next/no-img-element
+            */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={`/api/comprobante/${c.id}`}
               alt="Comprobante de pago"
@@ -464,10 +484,20 @@ function Comprobante({
               className={`w-full rounded-md border bg-white object-contain transition-[filter,opacity] duration-500 group-hover:border-primary/50 ${
                 esperando ? "opacity-60 blur-[3px]" : ""
               }`}
+              /*
+                420 px, y el resto lo hace el visor.
+
+                Una captura de banco es mucho más alta que ancha, así que
+                nunca llega a ocupar el ancho de la columna: su tamaño
+                aquí lo decide este tope, no la rejilla de la página. Y
+                subirlo no sirve de nada en la tablet, donde la pantalla
+                útil son 640 px de alto. Para leer el número se toca la
+                imagen y se abre el visor, que hace zoom.
+              */
               style={{ maxHeight: 420 }}
             />
-          )}
-        </a>
+          </button>
+        )}
 
         {esperando && (
           /*
@@ -494,6 +524,13 @@ function Comprobante({
           <span>Este mismo número ya se usó en {r.orderNumber}</span>
         </Link>
       ))}
+
+      <PreviewLightbox
+        open={mirando}
+        onClose={() => setMirando(false)}
+        imageUrl={`/api/comprobante/${c.id}`}
+        title="Comprobante de pago"
+      />
 
       {abierto ? (
         <FormularioDeRevision
@@ -796,7 +833,7 @@ function FormularioDeRevision({
       : null;
 
   return (
-    <div className="space-y-2 rounded-md border bg-background p-2.5">
+    <div className="@container space-y-2 rounded-md border bg-background p-2.5">
       {/*
         El encabezado dice en qué punto va, y siempre deja escribir.
 
@@ -821,7 +858,15 @@ function FormularioDeRevision({
         )}
       </p>
 
-      <div className="grid grid-cols-2 gap-2">
+      {/*
+        Dos campos por fila solo si caben los dos.
+
+        Se mide la tarjeta, no la ventana: esta ficha sale en una columna
+        de 356 px en la tablet y en uno de 720 en vertical, y la ventana
+        no distingue esos dos casos. Por debajo de 384 van uno debajo de
+        otro —un número de comprobante cortado no es un número.
+      */}
+      <div className="grid grid-cols-1 gap-2 @sm:grid-cols-2">
         <Campo
           etiqueta="Monto"
           valor={monto}

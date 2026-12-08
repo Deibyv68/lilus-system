@@ -248,8 +248,22 @@ export default async function OrderDetailPage({
         <AvisoDePago estado={order.status} creadoEn={order.createdAt} />
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 space-y-6">
+      {/*
+        Tres columnas solo cuando de verdad caben.
+
+        En la tablet de mostrador en horizontal el ancho útil son 736 px
+        —mil veinticuatro menos la barra lateral y los márgenes— y
+        partirlo en tres deja columnas de 230. Ahí el comprobante sale
+        del tamaño de un sello y los campos de «Banco» y «Nº de
+        comprobante» se cortan a media palabra, que es justo lo que hay
+        que leer. Con dos quedan a 356, y la foto del banco se lee.
+
+        El salto a tres se pide a 1400 y no a `xl`, porque `xl` son 1280
+        y esa es exactamente la pantalla del problema: con la barra
+        lateral puesta, 1280 todavía no da para tres.
+      */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 min-[1400px]:grid-cols-3!">
+        <div className="space-y-6 min-[1400px]:col-span-2!">
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center justify-between">
