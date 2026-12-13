@@ -192,7 +192,7 @@ export default async function PaginaRecibo({
                 {pedido.carrier && (
                   <p className="pt-1 text-tienda-tenue">
                     {pedido.carrier.name}
-                    {pedido.trackingNumber && ` · guía ${pedido.trackingNumber}`}
+                    {["SHIPPED","DELIVERED"].includes(pedido.status) && pedido.trackingNumber && ` · guía ${pedido.trackingNumber}`}
                   </p>
                 )}
               </div>
@@ -253,7 +253,7 @@ export default async function PaginaRecibo({
             {pedido.comprobantes.length > 0 && (
               <div className="space-y-2 pt-1">
                 <Fila etiqueta="Pagado" valor={formatCurrency(pagado)} />
-                {faltan > 0 && (
+                {!cancelado && faltan > 0 && (
                   <div className="falta flex items-baseline justify-between text-amber-200">
                     <span>Falta</span>
                     <span className="tabular-nums">

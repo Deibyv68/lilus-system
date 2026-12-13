@@ -110,7 +110,9 @@ export default async function PaginaPedido({
   */
   const pago = estadoDePago(pedido.comprobantes, pedido.total);
 
-  const estado = ESTADOS[pedido.status] ?? ESTADOS.PENDING;
+  const estado = pedido.status === "PENDING" && pago.cuadra
+    ? { titulo: "Pago recibido", detalle: "Ya cubriste el total. No necesitas hacer otra transferencia." }
+    : ESTADOS[pedido.status] ?? ESTADOS.PENDING;
   const primerNombre = pedido.customer.name.split(" ")[0];
 
   return (
@@ -123,7 +125,7 @@ export default async function PaginaPedido({
       </h1>
       <p className="mt-3 text-tienda-tenue text-pretty">{estado.detalle}</p>
 
-      {pedido.status === "PENDING" && (
+      {pedido.status === "PENDING" && !pago.cuadra && (
         <section className="mt-8 rounded-xl border border-tienda-linea bg-tienda-fondo-alt p-6">
           <h2 className="text-sm font-medium uppercase tracking-wide text-tienda-tenue">
             Cómo pagar
@@ -138,7 +140,7 @@ export default async function PaginaPedido({
             el número está escondido, lo escribe mal.
           */}
           <p className="mt-4 font-display text-5xl leading-none text-white">
-            {formatCurrency(pedido.total)}
+            {formatCurrency(pago.falta)}
           </p>
           <p className="mt-2 text-sm text-tienda-tenue">
             Pon <strong className="font-medium text-tienda-texto">{pedido.orderNumber}</strong>{" "}
@@ -224,7 +226,7 @@ export default async function PaginaPedido({
               <div className="mt-3">
                 <ElegirCuenta
                   cuentas={cuentas}
-                  monto={pedido.total}
+                  monto={pago.falta}
                   referencia={pedido.orderNumber}
                 />
               </div>
@@ -256,7 +258,7 @@ export default async function PaginaPedido({
           */}
           <SubirComprobante
             token={token}
-            yaSubidos={pedido.comprobantes.map((c) => ({
+            yaSubidos={pedido.comprobantes.filter(c => c.tipo !== "registro/manual").map((c) => ({
               id: c.id,
               esPdf: c.tipo === "application/pdf",
               cuando: formatDateTime(c.createdAt),
@@ -266,7 +268,7 @@ export default async function PaginaPedido({
             pago={{
               confirmado: pago.confirmado,
               falta: pago.falta,
-              esperandoPago: pedido.status === "PENDING",
+              esperandoPago: pedido.status === "PENDING" && !pago.cuadra,
             }}
           />
 
@@ -290,22 +292,22 @@ export default async function PaginaPedido({
         </section>
       )}
 
-      {pedido.seguimiento && (
+      {["SHIPPED", "DELIVERED"].includes(pedido.status) && pedido.trackingNumber && (
         <section className="mt-8">
           <h2 className="text-sm font-medium uppercase tracking-wide text-tienda-tenue">
             Seguimiento
           </h2>
           <p className="mt-3 text-sm">
-            {pedido.carrier?.name} · guía {pedido.trackingNumber}
+            {pedido.carrier?.name && pedido.carrier.name + " · "}Guía {pedido.trackingNumber}
           </p>
-          <a
+          {pedido.seguimiento && <a
             href={pedido.seguimiento}
             target="_blank"
             rel="noopener noreferrer"
             className="mt-2 inline-block text-sm underline underline-offset-4"
           >
             Seguir el envío
-          </a>
+          </a>}
         </section>
       )}
 

@@ -484,8 +484,8 @@ export async function buscarPedidoPorToken(token: string) {
   if (!pedido) return null;
 
   const seguimiento =
-    pedido.trackingNumber && pedido.carrier?.trackingUrlTemplate
-      ? pedido.carrier.trackingUrlTemplate.replace("{tracking}", pedido.trackingNumber)
+    ["SHIPPED", "DELIVERED"].includes(pedido.status) && pedido.trackingNumber && pedido.carrier?.trackingUrlTemplate
+      ? pedido.carrier.trackingUrlTemplate.replace("{tracking}", encodeURIComponent(pedido.trackingNumber))
       : null;
 
   return { ...pedido, seguimiento };

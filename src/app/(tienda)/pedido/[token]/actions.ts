@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { estadoDePago } from "@/lib/pago-del-pedido";
 import { anotarComprobante } from "@/lib/anotar-comprobante";
 import { avisarComprobante } from "@/lib/avisos-push";
 
@@ -43,15 +44,16 @@ export async function subirComprobanteAction(
     select: {
       id: true,
       orderNumber: true,
-      status: true,
+      status: true, total: true,
+      comprobantes: { select: { aceptado: true, montoConfirmado: true } },
       customer: { select: { name: true } },
-      _count: { select: { comprobantes: true } },
+      _count: { select: { comprobantes: { where: { tipo: { not: "registro/manual" } } } } },
     },
   });
 
   if (!pedido) return { ok: false, error: "No encontramos ese pedido" };
 
-  if (pedido.status !== "PENDING") {
+  if (pedido.status !== "PENDING" || estadoDePago(pedido.comprobantes, pedido.total).cuadra) {
     return {
       ok: false,
       error: "Este pedido ya está confirmado. No hace falta subir nada más.",
