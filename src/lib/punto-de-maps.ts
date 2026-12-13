@@ -33,7 +33,7 @@ export type Punto = { lat: number; lng: number };
  * identificador, un zoom, un precio— y guardar una dirección en medio del
  * océano Índico sin que nada avise.
  */
-function enEcuador(p: Punto): boolean {
+export function enEcuador(p: Punto): boolean {
   return p.lat >= -5.5 && p.lat <= 2.5 && p.lng >= -92.5 && p.lng <= -74.5;
 }
 

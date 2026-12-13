@@ -1,7 +1,9 @@
+import { limpiarAcuses } from "@/lib/estados-puente";
+import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
 import { denyIfAnonymous } from "@/lib/guard";
-import { resumenDeBandeja, limpiarBandeja } from "@/lib/bandeja";
-import { limpiarEnvios } from "@/lib/envios-al-telefono";
+import { resumenDeBandeja, limpiarBandeja, DIAS_EN_BANDEJA } from "@/lib/bandeja";
+import { limpiarEnvios, DIAS_DE_ENVIO } from "@/lib/envios-al-telefono";
 
 export const dynamic = "force-dynamic";
 
@@ -63,6 +65,8 @@ async function barrerSiToca() {
     const [bandeja, envios] = await Promise.all([
       limpiarBandeja(),
       limpiarEnvios(),
+      limpiarAcuses("telefono", DIAS_DE_ENVIO),
+      limpiarAcuses("tablet", DIAS_EN_BANDEJA),
     ]);
     if (bandeja || envios) {
       console.log(
@@ -80,7 +84,10 @@ export async function GET() {
   const denegado = await denyIfAnonymous();
   if (denegado) return denegado;
 
-  const resumen = await resumenDeBandeja();
+  const [resumen, salida] = await Promise.all([
+    resumenDeBandeja(),
+    prisma.envioPendiente.findFirst({ where: { enviadoAt: null }, orderBy: { createdAt: "desc" }, select: { createdAt: true } }),
+  ]);
 
   /*
     Sin esperarlo.
@@ -92,7 +99,7 @@ export async function GET() {
   */
   void barrerSiToca();
 
-  return NextResponse.json(resumen, {
+  return NextResponse.json({ ...resumen, salida: salida?.createdAt.toISOString() ?? null }, {
     headers: { "cache-control": "no-store" },
   });
 }

@@ -49,7 +49,7 @@ export type EstadoDePago = {
   falta: number;
   /** Lo que se pagó de más, si se pagó de más. Nunca negativo. */
   sobra: number;
-  /** El confirmado cubre el total, con un centavo de margen. */
+  /** El confirmado cubre el total, sin tolerancia de saldo. */
   cuadra: boolean;
   /** Cuántos comprobantes esperan que alguien los mire. */
   porRevisar: number;
@@ -99,12 +99,7 @@ export function estadoDePago(
     confirmado: confirmadoC / 100,
     falta: Math.max(0, diferencia) / 100,
     sobra: Math.max(0, -diferencia) / 100,
-    /*
-      Un centavo de margen. El OCR confunde un 0 con un 8 de vez en
-      cuando, pero sobre todo hay bancos que redondean la comisión y
-      dejan una diferencia de un centavo que no significa nada.
-    */
-    cuadra: diferencia <= 1,
+    cuadra: diferencia <= 0,
     porRevisar,
     dicenPorRevisar: dicenC / 100,
     descartados,

@@ -48,6 +48,22 @@ next-env.d.ts
 # Uploads de usuario (imágenes y PDFs de etiquetas)
 /public/uploads
 
+# Los originales de las fotos, en bruto y a tamaño completo.
+#
+# De aquí sale lo que se publica, pero esto NO se publica: el PNG de la
+# portada pesa 113 MB y la versión que sirve la web pesa 255 KB. Dos
+# razones para que viva fuera de `public/`:
+#
+#   1. `public/` se sirve entero. Un archivo ahí queda accesible desde
+#      internet aunque ninguna página lo enlace.
+#   2. Un archivo de 113 MB en git no se borra. Queda en el historial
+#      para siempre y sacarlo obliga a reescribirlo.
+#
+# Para regenerar lo que sirve la web desde un original (sharp ya es
+# dependencia del proyecto; sharp-cli no):
+#   node -e "require('sharp')(process.argv[1]).resize(2560).webp({quality:82}).toFile('public/tienda/portada.webp').then(i=>console.log(i.width+'x'+i.height,(i.size/1024|0)+'KB'))" "fuentes/portada/<archivo>"
+/fuentes
+
 # SQLite — NUNCA versionar la base de datos.
 # En produccion vive fuera del repo (ver DATABASE_URL en .env), pero
 # cubrimos todos los patrones para que un `git add -A` no la arrastre.

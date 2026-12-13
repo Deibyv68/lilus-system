@@ -22,6 +22,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PreviewLightbox } from "@/components/preview-lightbox";
+import { leerMonto } from "@/lib/monto-comprobante";
 import { formatCurrency, formatDateTime } from "@/lib/format";
 import { estadoDePago } from "@/lib/pago-del-pedido";
 import {
@@ -96,6 +97,7 @@ export type Repetido = {
  */
 export function Pago({
   orderId,
+  version,
   total,
   comprobantes,
   repetidos,
@@ -105,6 +107,15 @@ export function Pago({
   telefonoContacto,
 }: {
   orderId: string;
+  /**
+   * El `updatedAt` del pedido cuando se pintó esta pantalla.
+   *
+   * Viaja con cada confirmación para que el servidor pueda negarse si el
+   * pedido cambió entretanto. Dos personas revisando el mismo pedido —la
+   * tablet del mostrador y el teléfono— es lo normal aquí, no el caso
+   * raro.
+   */
+  version: string;
   total: number;
   comprobantes: ComprobanteEnPanel[];
   repetidos: Repetido[];
@@ -246,6 +257,7 @@ export function Pago({
           pago.falta > 0 && (
             <PedirElResto
               orderId={orderId}
+              version={version}
               pedido={pedido}
               confirmado={pago.confirmado}
               falta={pago.falta}
@@ -260,6 +272,7 @@ export function Pago({
               <li key={c.id}>
                 <Comprobante
                   comprobante={c}
+                  version={version}
                   falta={pago.falta}
                   repetidos={repetidos.filter((r) => {
                     const suyo = c.numeroConfirmado ?? c.numeroLeido;
@@ -386,10 +399,12 @@ function Linea({ label, valor }: { label: string; valor: number }) {
 
 function Comprobante({
   comprobante: c,
+  version,
   falta,
   repetidos,
 }: {
   comprobante: ComprobanteEnPanel;
+  version: string;
   falta: number;
   repetidos: Repetido[];
 }) {
@@ -554,6 +569,7 @@ function Comprobante({
           {abierto ? (
             <FormularioDeRevision
               comprobante={c}
+              version={version}
               numeroDelQr={numeroDelQr}
               lectura={lectura}
               esperando={esperando}
@@ -561,21 +577,30 @@ function Comprobante({
               falta={falta}
               trabajando={trabajando}
               onCancelar={revisando ? () => setRevisando(false) : null}
-              onConfirmar={(datos) =>
+              onConfirmar={(datos, inicial, motivo) =>
                 empezar(async () => {
-                  const r = await confirmarComprobanteAction(c.id, datos);
+                  const r = await confirmarComprobanteAction(
+                    c.id,
+                    datos,
+                    inicial,
+                    motivo
+                  );
                   if (!r.ok) {
                     toast.error(r.error);
                     return;
                   }
-                  toast.success("Confirmado");
+                  toast.success(c.aceptado ? "Corrección guardada" : "Confirmado");
                   setRevisando(false);
                   router.refresh();
                 })
               }
-              onDescartar={() =>
+              onDescartar={(inicial, motivo) =>
                 empezar(async () => {
-                  const r = await descartarComprobanteAction(c.id);
+                  const r = await descartarComprobanteAction(
+                    c.id,
+                    inicial,
+                    motivo
+                  );
                   if (!r.ok) {
                     toast.error(r.error);
                     return;
@@ -769,6 +794,7 @@ function Detalles({
  */
 function FormularioDeRevision({
   comprobante: c,
+  version,
   numeroDelQr,
   lectura,
   esperando,
@@ -780,6 +806,7 @@ function FormularioDeRevision({
   onCancelar,
 }: {
   comprobante: ComprobanteEnPanel;
+  version: string;
   /** El número que sacó el QR del propio comprobante, si se leyó. */
   numeroDelQr: string | null;
   /** La lectura que llegó sola, si llegó. */
@@ -788,13 +815,12 @@ function FormularioDeRevision({
   seRindio: boolean;
   falta: number;
   trabajando: boolean;
-  onConfirmar: (d: {
-    monto: string;
-    numero: string;
-    fecha: string;
-    banco: string;
-  }) => void;
-  onDescartar: () => void;
+  onConfirmar: (
+    d: { monto: string; numero: string; fecha: string; banco: string },
+    version: string,
+    motivo: string
+  ) => void;
+  onDescartar: (version: string, motivo: string) => void;
   onCancelar: (() => void) | null;
 }) {
   /*
@@ -847,11 +873,26 @@ function FormularioDeRevision({
     $12 sobre un pedido de $25,50 ve un número que «no cuadra» y tiene
     que restar de cabeza para saber si eso está bien o mal.
   */
-  const escrito = Number(monto.replace(",", "."));
+  /*
+    La versión con la que se abrió el formulario, congelada.
+
+    Corregir algo ya aceptado tarda: se mira la imagen, se escribe el
+    motivo. Si se mandara la versión del render de ahora, cada refresco
+    de la lista de detrás la movería y la comprobación del servidor
+    dejaría de comprobar nada. Para un comprobante nuevo no hace falta
+    congelar: no hay nada que pisar.
+  */
+  const [versionAlAbrir] = useState(version);
+  const inicial = c.aceptado ? versionAlAbrir : version;
+
+  /* Corregir algo ya aceptado pide explicación; aceptarlo la primera vez
+     no, porque no deshace nada de nadie. */
+  const [motivo, setMotivo] = useState("");
+  const bloqueado = trabajando || (!!c.aceptado && !motivo.trim());
+
+  const escrito = leerMonto(monto);
   const quedaria =
-    Number.isFinite(escrito) && escrito > 0
-      ? Math.round((falta - escrito) * 100) / 100
-      : null;
+    escrito === null ? null : Math.round((falta - escrito) * 100) / 100;
 
   return (
     <div className="@container space-y-2 rounded-md border bg-background p-2.5">
@@ -914,23 +955,44 @@ function FormularioDeRevision({
         </p>
       )}
 
+      {c.aceptado && (
+        <label className="block text-sm">
+          Motivo de la corrección
+          <Input
+            value={motivo}
+            required
+            maxLength={300}
+            onChange={(e) => setMotivo(e.target.value)}
+          />
+        </label>
+      )}
+
       <div className="flex flex-wrap gap-2 pt-0.5">
         <Button
           type="button"
           size="sm"
           className="h-8"
-          disabled={trabajando}
-          onClick={() => onConfirmar({ monto, numero, fecha, banco })}
+          disabled={bloqueado || escrito === null}
+          onClick={() =>
+            onConfirmar({ monto, numero, fecha, banco }, inicial, motivo)
+          }
         >
-          <Check className="size-3.5" /> Confirmar
+          <Check className="size-3.5" />{" "}
+          {c.aceptado ? "Guardar corrección" : "Confirmar"}
         </Button>
         <Button
           type="button"
           size="sm"
           variant="outline"
           className="h-8"
-          disabled={trabajando}
-          onClick={onDescartar}
+          disabled={bloqueado}
+          onClick={() => {
+            if (
+              !c.aceptado ||
+              confirm("¿Excluir este pago del total confirmado?")
+            )
+              onDescartar(inicial, motivo);
+          }}
           title="Era de otro pedido, o no es una transferencia"
         >
           <X className="size-3.5" /> No cuenta
@@ -1077,6 +1139,7 @@ function Subir({
  */
 function PedirElResto({
   orderId,
+  version,
   pedido,
   confirmado,
   falta,
@@ -1084,6 +1147,7 @@ function PedirElResto({
   telefonoContacto,
 }: {
   orderId: string;
+  version: string;
   pedido: ShareableOrder;
   confirmado: number;
   falta: number;
@@ -1122,6 +1186,7 @@ function PedirElResto({
             orderId,
             cliente: pedido.customerName,
             motivo: "cobro",
+            version,
           })
         }
       >

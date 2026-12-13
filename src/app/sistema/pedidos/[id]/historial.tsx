@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import {
   PackagePlus,
   CircleDot,
@@ -80,11 +80,12 @@ function hora(iso: string): string {
 
 export function Historial({ entradas }: { entradas: EntradaDelHistorial[] }) {
   const [todo, setTodo] = useState(false);
+  const listaId = useId();
 
   if (entradas.length === 0) return null;
 
-  const ocultas = todo ? 0 : Math.max(0, entradas.length - A_LA_VISTA);
-  const visibles = ocultas > 0 ? entradas.slice(ocultas) : entradas;
+  const anteriores = entradas.length - A_LA_VISTA;
+  const visibles = todo ? entradas : entradas.slice(-A_LA_VISTA);
 
   /*
     Qué líneas estrenan día, calculado de una vez y sin ir guardando la
@@ -105,18 +106,20 @@ export function Historial({ entradas }: { entradas: EntradaDelHistorial[] }) {
         Historial
       </p>
 
-      {ocultas > 0 && (
+      {anteriores > 0 && (
         <button
           type="button"
-          onClick={() => setTodo(true)}
-          className="flex w-full items-center justify-center gap-1 rounded-md py-1.5 text-2xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          aria-expanded={todo}
+          aria-controls={listaId}
+          onClick={() => setTodo(abierto => !abierto)}
+          className="group flex min-h-11 w-full items-center justify-center gap-1 rounded-md text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
-          <ChevronDown className="size-3" />
-          Ver {ocultas} {ocultas === 1 ? "anterior" : "anteriores"}
+          <ChevronDown aria-hidden="true" className="size-4 group-aria-expanded:rotate-180" />
+          {todo ? "Ver menos" : `Ver ${anteriores} ${anteriores === 1 ? "anterior" : "anteriores"}`}
         </button>
       )}
 
-      <ol className="space-y-0">
+      <ol id={listaId} className="space-y-0">
         {conDia.map(({ e, nuevoDia }, i) => {
           const Icono = ICONOS[e.icono] ?? CircleDot;
           const ultima = i === conDia.length - 1;

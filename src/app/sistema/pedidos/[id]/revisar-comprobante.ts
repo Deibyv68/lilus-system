@@ -2,6 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
+import { leerMonto } from "@/lib/monto-comprobante";
+import { revisarPago, type Revision } from "@/lib/revisar-pago";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/guard";
 import { anotarComprobante } from "@/lib/anotar-comprobante";
@@ -35,24 +38,19 @@ import { cuentasDeCobro } from "@/lib/tienda";
 
 type Resultado = { ok: true } | { ok: false; error: string };
 
-/**
- * El monto, tal como lo escribió una persona.
- *
- * Se aceptan coma y punto porque en Ecuador se escriben las dos, y el
- * teclado del teléfono ofrece una u otra según la app. Rechazar «25,50»
- * por la coma sería castigar a quien escribe como se habla aquí.
- */
-function leerMonto(crudo: string): number | null {
-  const limpio = crudo.trim().replace(/[$\s]/g, "").replace(",", ".");
-  if (!limpio) return null;
-  const n = Number(limpio);
-  if (!Number.isFinite(n) || n <= 0 || n > 100000) return null;
-  return Math.round(n * 100) / 100;
+async function revisar(id: string, data: Prisma.ComprobanteDePagoUpdateInput | null, revision?: Revision): Promise<Resultado> {
+  const resultado = await prisma.$transaction(tx => revisarPago(tx, id, data, revision));
+  if (!resultado.c) return { ok: false, error: resultado.error };
+  const c = resultado.c;
+  if (!data) await borrarArchivoDeComprobante(c.archivo).catch(e => console.error("[comprobante]", e));
+  refrescar(c.orderId, c.order.publicToken);
+  return { ok: true };
 }
 
 export async function confirmarComprobanteAction(
   id: string,
-  datos: { monto: string; numero: string; fecha: string; banco: string }
+  datos: { monto: string; numero: string; fecha: string; banco: string },
+  version: string, motivo: string
 ): Promise<Resultado> {
   const user = await requireUser();
 
@@ -71,15 +69,7 @@ export async function confirmarComprobanteAction(
     };
   }
 
-  const comprobante = await prisma.comprobanteDePago.findUnique({
-    where: { id },
-    select: { orderId: true, order: { select: { publicToken: true } } },
-  });
-  if (!comprobante) return { ok: false, error: "Ese comprobante ya no está" };
-
-  await prisma.comprobanteDePago.update({
-    where: { id },
-    data: {
+  return revisar(id, {
       aceptado: true,
       montoConfirmado: monto,
       numeroConfirmado: datos.numero.trim() || null,
@@ -87,11 +77,7 @@ export async function confirmarComprobanteAction(
       bancoConfirmado: datos.banco.trim() || null,
       revisadoEn: new Date(),
       revisadoPor: user.name,
-    },
-  });
-
-  refrescar(comprobante.orderId, comprobante.order.publicToken);
-  return { ok: true };
+  }, { version, motivo, usuarioId: user.id });
 }
 
 /**
@@ -104,42 +90,22 @@ export async function confirmarComprobanteAction(
  * La imagen se queda. Si después hay una discusión sobre qué se mandó y
  * cuándo, borrarla habría sido tirar la única prueba.
  */
-export async function descartarComprobanteAction(id: string): Promise<Resultado> {
+export async function descartarComprobanteAction(id: string, version: string, motivo: string): Promise<Resultado> {
   const user = await requireUser();
 
-  const comprobante = await prisma.comprobanteDePago.findUnique({
-    where: { id },
-    select: { orderId: true, order: { select: { publicToken: true } } },
-  });
-  if (!comprobante) return { ok: false, error: "Ese comprobante ya no está" };
-
-  await prisma.comprobanteDePago.update({
-    where: { id },
-    data: {
+  return revisar(id, {
       aceptado: false,
       montoConfirmado: null,
       revisadoEn: new Date(),
       revisadoPor: user.name,
-    },
-  });
-
-  refrescar(comprobante.orderId, comprobante.order.publicToken);
-  return { ok: true };
+  }, { version, motivo, usuarioId: user.id });
 }
 
 /** Volver a dejarlo sin revisar, para corregir una revisión equivocada. */
 export async function reabrirComprobanteAction(id: string): Promise<Resultado> {
   await requireUser();
 
-  const comprobante = await prisma.comprobanteDePago.findUnique({
-    where: { id },
-    select: { orderId: true, order: { select: { publicToken: true } } },
-  });
-  if (!comprobante) return { ok: false, error: "Ese comprobante ya no está" };
-
-  await prisma.comprobanteDePago.update({
-    where: { id },
-    data: {
+  return revisar(id, {
       aceptado: null,
       montoConfirmado: null,
       numeroConfirmado: null,
@@ -147,11 +113,7 @@ export async function reabrirComprobanteAction(id: string): Promise<Resultado> {
       bancoConfirmado: null,
       revisadoEn: null,
       revisadoPor: null,
-    },
   });
-
-  refrescar(comprobante.orderId, comprobante.order.publicToken);
-  return { ok: true };
 }
 
 /*
@@ -233,34 +195,7 @@ export async function subirComprobanteEnPanelAction(
  */
 export async function borrarComprobanteAction(id: string): Promise<Resultado> {
   await requireUser();
-
-  const comprobante = await prisma.comprobanteDePago.findUnique({
-    where: { id },
-    select: {
-      archivo: true,
-      orderId: true,
-      order: { select: { publicToken: true } },
-    },
-  });
-  if (!comprobante) return { ok: false, error: "Ese comprobante ya no está" };
-
-  await prisma.comprobanteDePago.delete({ where: { id } });
-
-  /*
-    El archivo después de la fila, y sin dejar que su fallo tumbe nada.
-
-    Si se borrara primero y la fila fallara, quedaría un pedido enseñando
-    un comprobante que ya no existe. Al revés lo peor que pasa es un
-    archivo suelto que nadie ve — molesto, no roto.
-  */
-  try {
-    await borrarArchivoDeComprobante(comprobante.archivo);
-  } catch (e) {
-    console.error("[comprobante] No se pudo borrar el archivo:", e);
-  }
-
-  refrescar(comprobante.orderId, comprobante.order.publicToken);
-  return { ok: true };
+  return revisar(id, null);
 }
 
 /**

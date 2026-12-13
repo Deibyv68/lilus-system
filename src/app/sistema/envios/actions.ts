@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { revalidarTienda } from "@/lib/revalidar-tienda";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/guard";
+import { claveGuia, esFormatoGuia } from "@/lib/formato-guia";
 
 export async function upsertRateAction(formData: FormData) {
   await requireUser();
@@ -44,14 +45,32 @@ export async function createCarrierAction(formData: FormData) {
 
   const name = String(formData.get("name") ?? "").trim();
   if (!name) return { ok: false, error: "Nombre requerido" };
+  const value = formData.get("formatoGuia");
+  if (!esFormatoGuia(value)) return { ok: false, error: "Elige el formato de la guía." };
   try {
-    await prisma.carrier.create({ data: { name } });
+    await prisma.$transaction(async tx => {
+      const carrier = await tx.carrier.create({ data: { name } });
+      await tx.setting.create({ data: { key: claveGuia(carrier.id), value } });
+    });
     revalidatePath("/sistema/envios");
     revalidarTienda();
     return { ok: true };
   } catch {
     return { ok: false, error: "Esa transportadora ya existe" };
   }
+}
+
+export async function guardarFormatoGuiaAction(id: string, value: string) {
+  await requireUser();
+  if (!esFormatoGuia(value)) return { ok: false, error: "Formato de guía inválido." };
+  const key = claveGuia(id);
+  await prisma.$transaction(async tx => {
+    await tx.carrier.findUniqueOrThrow({ where: { id } });
+    await tx.setting.upsert({ where: { key }, create: { key, value }, update: { value } });
+  });
+  revalidatePath("/sistema/envios");
+  revalidatePath("/sistema/pedidos/[id]", "page");
+  return { ok: true };
 }
 
 export async function deleteZoneAction(id: string) {
@@ -65,7 +84,10 @@ export async function deleteZoneAction(id: string) {
 export async function deleteCarrierAction(id: string) {
   await requireUser();
 
-  await prisma.carrier.delete({ where: { id } });
+  await prisma.$transaction([
+    prisma.carrier.delete({ where: { id } }),
+    prisma.setting.deleteMany({ where: { key: claveGuia(id) } }),
+  ]);
   revalidatePath("/sistema/envios");
   revalidarTienda();
 }

@@ -1,3 +1,5 @@
+import { EnlacesKiosco } from "@/components/enlaces-kiosco";
+import { EmergenteDeBandeja } from "@/components/emergente-de-bandeja";
 import { redirect } from "next/navigation";
 import { Sidebar } from "@/components/sidebar";
 import { BottomNav } from "@/components/bottom-nav";
@@ -6,7 +8,6 @@ import { getCurrentUser, getTrustedDevice } from "@/lib/auth";
 import { ServiceWorkerRegister } from "@/components/service-worker-register";
 import { InstallPrompt } from "@/components/install-prompt";
 import { ProveedorDeBandeja } from "@/components/aviso-de-bandeja";
-import { EmergenteDeBandeja } from "@/components/emergente-de-bandeja";
 import { resumenDeBandeja } from "@/lib/bandeja";
 import type { Metadata } from "next";
 
@@ -87,6 +88,7 @@ export default async function AppLayout({
         </main>
 
         <BottomNav />
+        <EnlacesKiosco />
 
         {/*
           Lo de la app instalable vive AQUÍ, no en el layout raíz.
@@ -108,12 +110,13 @@ export default async function AppLayout({
         <InstallPrompt />
 
         {/*
-          El emergente de «llegó un comprobante».
+          El emergente de «llegó algo a la bandeja».
 
           Aquí y no en la bandeja, porque su gracia es salir estando en
-          cualquier página: en la tablet el panel se queda horas abierto en
-          el dashboard o en un pedido, y la bandeja es justo la pantalla a
-          la que nadie va. Dentro, se cierra solo cuando no quede nada.
+          cualquier página: en la tablet el panel se queda horas abierto
+          en el dashboard o en un pedido, y la bandeja es justo la
+          pantalla a la que nadie va. Dentro, se cierra solo cuando no
+          quede nada.
         */}
         <EmergenteDeBandeja />
       </div>

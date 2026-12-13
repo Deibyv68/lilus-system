@@ -20,23 +20,25 @@ export const dynamic = "force-dynamic";
  * existen.
  */
 export const POST = conSesion(
-  async (req: NextRequest, _usuario, ctx: { params: Promise<{ id: string }> }) => {
+  async (req: NextRequest, usuario, ctx: { params: Promise<{ id: string }> }) => {
     const { id } = await ctx.params;
 
-    let cuerpo: { estado?: unknown; guia?: unknown };
+    let cuerpo: { estado?: unknown; guia?: unknown; version?: unknown; motivo?: unknown };
     try {
       cuerpo = await req.json();
     } catch {
       return json({ error: "Cuerpo inválido" }, 400);
     }
 
-    const estado = String(cuerpo.estado ?? "");
+    const estado = String(cuerpo?.estado ?? "");
     if (!esEstadoValido(estado)) {
       return json({ error: `Estado desconocido: ${estado}` }, 400);
     }
 
     const guia = cuerpo.guia == null ? undefined : String(cuerpo.guia);
-    const r = await cambiarEstadoDePedido(id, estado, { guia });
+    if (typeof cuerpo.version !== "string") return json({ error: "Actualiza la aplicación y recarga el pedido." }, 409);
+    const motivo = typeof cuerpo.motivo === "string" ? cuerpo.motivo : undefined;
+    const r = await cambiarEstadoDePedido(id, estado, { guia, version: cuerpo.version, motivo }, usuario);
     if (!r.ok) return json({ error: r.error }, 400);
 
     return json({ ok: true, estado, estadoTexto: etiquetaDeEstado(estado) });

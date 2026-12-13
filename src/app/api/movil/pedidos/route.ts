@@ -1,3 +1,4 @@
+import { estadoDePago } from "@/lib/pago-del-pedido";
 import { prisma } from "@/lib/prisma";
 import { conSesion, json } from "@/lib/auth-movil";
 import { esperaDePago } from "@/lib/espera-de-pago";
@@ -38,7 +39,8 @@ export const GET = conSesion(async (req) => {
     select: {
       id: true,
       orderNumber: true,
-      status: true,
+      status: true, updatedAt: true,
+      comprobantes: { select: { aceptado: true, montoConfirmado: true } },
       total: true,
       createdAt: true,
       source: true,
@@ -57,6 +59,8 @@ export const GET = conSesion(async (req) => {
       id: p.id,
       numero: p.orderNumber,
       estado: p.status,
+      version: p.updatedAt.toISOString(),
+      falta: estadoDePago(p.comprobantes, p.total).falta,
       estadoTexto: etiquetaDeEstado(p.status),
       total: p.total,
       creadoEn: p.createdAt.toISOString(),
@@ -66,7 +70,7 @@ export const GET = conSesion(async (req) => {
       transportadora: p.carrier?.name ?? null,
       guia: p.trackingNumber,
       items: p._count.items,
-      espera: esperaDePago(p.status, p.createdAt, ahora),
+      espera: estadoDePago(p.comprobantes, p.total).cuadra ? null : esperaDePago(p.status, p.createdAt, ahora),
     })),
   });
 });

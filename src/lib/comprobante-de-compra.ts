@@ -70,7 +70,7 @@ export async function comprobanteDelPedido(
             provincia: pedido.shippingAddress.province,
             referencia: pedido.shippingAddress.reference,
             transportadora: pedido.carrier?.name ?? null,
-            guia: pedido.trackingNumber,
+            guia: ["SHIPPED", "DELIVERED"].includes(pedido.status) ? pedido.trackingNumber : null,
           }
         : null,
       items: pedido.items.map((i) => ({
@@ -83,7 +83,7 @@ export async function comprobanteDelPedido(
       envio: pedido.shippingCost,
       total: pedido.total,
       pagado,
-      falta: Math.max(0, faltanCentavos) / 100,
+      falta: pedido.status === "CANCELLED" ? 0 : Math.max(0, faltanCentavos) / 100,
     });
 
     /*

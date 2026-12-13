@@ -113,6 +113,15 @@ export function ProveedorDeBandeja({
   const ultimaVista = useRef(ultimaInicial);
 
   /*
+    Lo último que salió hacia el teléfono, para avisar de ello aparte.
+
+    Arranca en `undefined` —no en `null`— y la primera respuesta solo lo
+    rellena: así lo que ya estaba cuando se abrió el panel no canta, que
+    es la misma regla que sigue `ultimaVista` para lo que entra.
+  */
+  const salidaVista = useRef<string | null | undefined>(undefined);
+
+  /*
     ¿Estamos mirando la bandeja ahora mismo? En un ref, y puesto desde un
     efecto.
 
@@ -131,7 +140,14 @@ export function ProveedorDeBandeja({
   }, [pathname]);
 
   const comprobar = useCallback(async () => {
-    let datos: { pendientes: number; ultima: string | null };
+    let datos: {
+      pendientes: number;
+      ultima: string | null;
+      /** Lo que la tablet dejó preparado para mandar desde el teléfono. */
+      salida: string | null;
+      /** Si lo último que entró es una ubicación y no un comprobante. */
+      esUbicacion: boolean;
+    };
     try {
       const res = await fetch("/api/bandeja/pendientes", { cache: "no-store" });
       if (!res.ok) return;
@@ -150,6 +166,35 @@ export function ProveedorDeBandeja({
     }
 
     setPendientes(datos.pendientes);
+
+    /*
+      Lo que sale hacia el teléfono se avisa aparte de lo que entra.
+
+      Son dos sentidos distintos: la bandeja es lo que llega del móvil y
+      espera pedido; «Al teléfono» es lo que la tablet dejó preparado
+      para que lo mandes tú. Contarlos juntos haría que un envío
+      preparado dijera «nuevo comprobante», que es mentira.
+
+      En la tablet no se avisa: es ella quien lo acaba de preparar.
+    */
+    const salidaAnterior = salidaVista.current;
+    salidaVista.current = datos.salida;
+    if (
+      !enKiosco &&
+      salidaAnterior !== undefined &&
+      datos.salida &&
+      (!salidaAnterior || datos.salida > salidaAnterior)
+    ) {
+      if (pathname === "/sistema/enviar") router.refresh();
+      else
+        toast.success("Nuevo envío de la tablet", {
+          action: {
+            label: "Ver",
+            onClick: () => router.push("/sistema/enviar"),
+          },
+          duration: 15000,
+        });
+    }
 
     const hayAlgoNuevo =
       datos.ultima !== null &&
@@ -189,18 +234,31 @@ export function ProveedorDeBandeja({
 
     if (enLaBandeja.current) return;
 
-    toast.success("Nuevo comprobante recibido", {
-      description: "Está en la bandeja, esperando pedido.",
-      duration: 15000,
-      action: {
-        label: "Ver",
-        onClick: () => router.push("/sistema/bandeja"),
-      },
-    });
-  }, [router, enKiosco]);
+    toast.success(
+      datos.esUbicacion
+        ? "Nueva ubicación recibida"
+        : "Nuevo comprobante recibido",
+      {
+        description: "Está en la bandeja, esperando pedido.",
+        duration: 15000,
+        action: {
+          label: "Ver",
+          onClick: () => router.push("/sistema/bandeja"),
+        },
+      }
+    );
+  }, [router, enKiosco, pathname]);
 
   useEffect(() => {
-    const cada = enKiosco ? CADA_EN_TABLET : CADA_EN_LO_DEMAS;
+    /*
+      En «Al teléfono» se mira tan seguido como en la tablet: es la
+      pantalla donde se está esperando justo eso, y diez segundos de
+      retraso ahí se notan.
+    */
+    const cada =
+      enKiosco || pathname === "/sistema/enviar"
+        ? CADA_EN_TABLET
+        : CADA_EN_LO_DEMAS;
     let reloj: ReturnType<typeof setInterval> | null = null;
 
     function arrancar() {
@@ -237,7 +295,7 @@ export function ProveedorDeBandeja({
       parar();
       document.removeEventListener("visibilitychange", alCambiarLaVista);
     };
-  }, [comprobar, enKiosco]);
+  }, [comprobar, enKiosco, pathname]);
 
   return (
     <Contexto.Provider

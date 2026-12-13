@@ -2,6 +2,8 @@
 
 import { BotonEnlace } from "./boton-enlace";
 import { Ubicacion } from "./ubicacion";
+import { partirCantones, zonaParaCanton } from "@/lib/tienda";
+import { ORIGENES, ORIGEN_OTRO } from "@/lib/origenes";
 import { useMemo, useState, useTransition } from "react";
 import Image from "next/image";
 import { toast } from "sonner";
@@ -50,7 +52,20 @@ type Item = {
   price: number;
   imageUrl?: string | null;
 };
-type Zone = { id: string; name: string };
+/*
+  La zona trae sus cantones y si es la de por defecto.
+
+  Antes aquí solo había `id` y `name`: la consulta los devolvía todos,
+  pero el tipo los tiraba, y con ellos la única forma de saber a qué zona
+  pertenece un cantón. Por eso un pedido a Manta cargado a mano seguía
+  cobrando la tarifa de Quito.
+*/
+type Zone = {
+  id: string;
+  name: string;
+  cantones: string | null;
+  isDefault: boolean;
+};
 type Carrier = { id: string; name: string };
 type Rate = { zoneId: string; carrierId: string; price: number };
 
@@ -119,10 +134,27 @@ export function NewOrderForm({
     lng: null as number | null,
     zoneId: zones.find((z) => z.name === "Quito")?.id ?? zones[0]?.id ?? "",
   });
+  /*
+    La ubicación de la bandeja que se está usando, si se eligió una.
+
+    Fuera de `address` a propósito: no es un dato de la dirección, es de
+    dónde salió. `address` viaja tal cual a la base y un campo de más ahí
+    acabaría guardándose o estorbando en el esquema.
+  */
+  const [ubicacionPendienteId, setUbicacionPendienteId] = useState<string | null>(null);
   const [carrierId, setCarrierId] = useState(carriers[0]?.id ?? "");
   const [shippingOverride, setShippingOverride] = useState<string>("");
   const [notes, setNotes] = useState("");
   const [source, setSource] = useState("");
+  /*
+    Qué opción está marcada, aparte de lo que se vaya a guardar.
+
+    Son dos cosas distintas: con «Otro» marcado, lo que se guarda es lo
+    que haya escrito abajo, que al principio está vacío. Un solo estado
+    no podría distinguir «eligió Otro y aún no escribe» de «no eligió
+    nada», y el campo de texto desaparecería en cuanto se borrara.
+  */
+  const [origenElegido, setOrigenElegido] = useState("");
 
   // ──── Derivados ────
   const filteredProducts = products.filter((p) =>
@@ -265,6 +297,7 @@ export function NewOrderForm({
       const res = await createOrderAction({
         customer,
         address,
+        ubicacionPendienteId,
         carrierId,
         shippingCost: shipping,
         notes,
@@ -389,6 +422,8 @@ export function NewOrderForm({
           <StepShipping
             address={address}
             setAddress={setAddress}
+            ubicacionPendienteId={ubicacionPendienteId}
+            setUbicacionPendienteId={setUbicacionPendienteId}
             zones={zones}
             carriers={carriers}
             carrierId={carrierId}
@@ -400,6 +435,8 @@ export function NewOrderForm({
             setNotes={setNotes}
             source={source}
             setSource={setSource}
+            origenElegido={origenElegido}
+            setOrigenElegido={setOrigenElegido}
           />
         )}
 
@@ -919,6 +956,8 @@ function StepCustomer({
 function StepShipping({
   address,
   setAddress,
+  ubicacionPendienteId,
+  setUbicacionPendienteId,
   zones,
   carriers,
   carrierId,
@@ -930,6 +969,8 @@ function StepShipping({
   setNotes,
   source,
   setSource,
+  origenElegido,
+  setOrigenElegido,
 }: {
   address: {
     province: string;
@@ -942,6 +983,8 @@ function StepShipping({
     zoneId: string;
   };
   setAddress: (a: typeof address) => void;
+  ubicacionPendienteId: string | null;
+  setUbicacionPendienteId: (v: string | null) => void;
   zones: Zone[];
   carriers: Carrier[];
   carrierId: string;
@@ -953,7 +996,43 @@ function StepShipping({
   setNotes: (v: string) => void;
   source: string;
   setSource: (v: string) => void;
+  origenElegido: string;
+  setOrigenElegido: (v: string) => void;
 }) {
+  /*
+    La zona se deduce del cantón, como en la tienda.
+
+    Quien pone «Manta» está eligiendo «Fuera de Quito», y dejar que el
+    desplegable siga diciendo «Quito» no es dar libertad: es cobrar de
+    menos sin que nadie se entere. La misma función que usa el checkout,
+    para que el pedido cargado a mano y el que entra por la web no den
+    dos precios distintos para la misma dirección.
+
+    El desplegable se queda: si alguien lo cambia a propósito, su
+    elección aguanta hasta que vuelva a tocarse el cantón.
+  */
+  const zonasConCantones = useMemo(
+    () =>
+      zones.map((z) => ({
+        id: z.id,
+        nombre: z.name,
+        porDefecto: z.isDefault,
+        cantones: partirCantones(z.cantones),
+      })),
+    [zones]
+  );
+
+  function conZonaDelCanton(a: typeof address): typeof address {
+    if (!a.city.trim()) return a;
+    const zona = zonaParaCanton(zonasConCantones, a.city);
+    return zona && zona.id !== a.zoneId ? { ...a, zoneId: zona.id } : a;
+  }
+
+  const zonaActual = zones.find((z) => z.id === address.zoneId);
+  const zonaDeducida = address.city.trim()
+    ? zonaParaCanton(zonasConCantones, address.city)
+    : null;
+
   return (
     <div className="space-y-5">
       <div>
@@ -1001,23 +1080,31 @@ function StepShipping({
           lng: address.lng,
         }}
         onCambiar={(d) =>
-          setAddress({
-            ...address,
-            address: d.calle,
-            province: d.provincia,
-            city: d.ciudad,
-            postal: d.postal,
-            lat: d.lat,
-            lng: d.lng,
-          })
+          setAddress(
+            conZonaDelCanton({
+              ...address,
+              address: d.calle,
+              province: d.provincia,
+              city: d.ciudad,
+              postal: d.postal,
+              lat: d.lat,
+              lng: d.lng,
+            })
+          )
         }
+        pendienteElegida={ubicacionPendienteId}
+        onElegirPendiente={setUbicacionPendienteId}
       />
 
       <div className="grid grid-cols-2 gap-3">
-        <BigField label="Ciudad" required>
+          <BigField label="Ciudad" required>
           <Input
             value={address.city}
-            onChange={(e) => setAddress({ ...address, city: e.target.value })}
+            onChange={(e) =>
+              setAddress(
+                conZonaDelCanton({ ...address, city: e.target.value })
+              )
+            }
             className="h-12 text-base"
           />
         </BigField>
@@ -1073,6 +1160,22 @@ function StepShipping({
             ))}
           </SelectContent>
         </Select>
+        {/*
+          Solo se avisa cuando no coinciden.
+
+          Decir «sale del cantón» cada vez sería ruido en el caso normal;
+          lo que hay que cantar es el caso raro, que es el que cuesta
+          dinero: alguien cambió la zona a mano y ahora el envío a Manta
+          cobra tarifa de Quito. Con el nombre de las dos, para que se
+          vea de qué se trata sin abrir el desplegable.
+        */}
+        {zonaDeducida && zonaActual && zonaDeducida.id !== zonaActual.id && (
+          <p className="mt-1 text-xs text-amber-600">
+            Por el cantón «{address.city.trim()}» correspondería{" "}
+            <strong>{zonaDeducida.nombre}</strong>, y está puesta{" "}
+            <strong>{zonaActual.name}</strong>.
+          </p>
+        )}
       </BigField>
 
       <BigField label="Transportadora" required>
@@ -1112,12 +1215,46 @@ function StepShipping({
         </summary>
         <div className="mt-3 space-y-3">
           <BigField label="Origen del pedido">
-            <Input
-              value={source}
-              onChange={(e) => setSource(e.target.value)}
-              placeholder="WhatsApp, Instagram, Manual…"
-              className="h-12 text-base"
-            />
+            {/*
+              Una lista, y el texto libre solo detrás de «Otro».
+
+              Escribiéndolo se escribe mal: en la base ya hay un pedido
+              con origen «whastaapp», que a la hora de contar por canal es
+              uno distinto de «WhatsApp». Pero cerrar la lista del todo
+              sería peor —el canal nuevo llega antes que el despliegue que
+              lo añade— así que «Otro» deja escribirlo.
+            */}
+            <Select
+              value={origenElegido}
+              onValueChange={(v) => {
+                setOrigenElegido(v);
+                /* El texto de «Otro» no se arrastra al volver a la
+                   lista: si no, elegir WhatsApp después de haber escrito
+                   algo guardaría lo escrito. */
+                setSource(v === ORIGEN_OTRO ? "" : v);
+              }}
+            >
+              <SelectTrigger className="h-12 text-base">
+                <SelectValue placeholder="¿Por dónde llegó?" />
+              </SelectTrigger>
+              <SelectContent>
+                {ORIGENES.map((o) => (
+                  <SelectItem key={o} value={o}>
+                    {o}
+                  </SelectItem>
+                ))}
+                <SelectItem value={ORIGEN_OTRO}>Otro…</SelectItem>
+              </SelectContent>
+            </Select>
+            {origenElegido === ORIGEN_OTRO && (
+              <Input
+                value={source}
+                onChange={(e) => setSource(e.target.value)}
+                placeholder="¿Por dónde llegó?"
+                maxLength={40}
+                className="mt-2 h-12 text-base"
+              />
+            )}
           </BigField>
           <BigField label="Notas">
             <Textarea

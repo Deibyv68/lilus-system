@@ -4,6 +4,7 @@ import path from "node:path";
 import { prisma } from "./prisma";
 import { guardar, leer, borrar } from "./almacen";
 import { avisarPorPush, type AvisoPush } from "./avisos-push";
+import { MOTIVO_ENLACE } from "./destino-kiosco";
 
 /**
  * Mensajes que la tablet prepara y el teléfono manda.
@@ -139,7 +140,12 @@ function aEnvio(f: {
  */
 export function avisoDeEnvio(
   id: string,
-  p: { texto: string; telefono?: string | null; cliente?: string | null }
+  p: {
+    texto: string;
+    telefono?: string | null;
+    cliente?: string | null;
+    motivo?: string | null;
+  }
 ): AvisoPush {
   /*
     El cuerpo del aviso es un adelanto, no el mensaje.
@@ -206,9 +212,20 @@ export function avisoDeEnvio(
      no, y recortado a la mitad se lee peor que sin nombre. */
   const nombreCorto = p.cliente?.trim().split(/\s+/)[0] ?? null;
 
+  /*
+    Un enlace no es un mensaje, y no se anuncia como tal.
+
+    Los enlaces del kiosco se dejan por este mismo camino —son algo que
+    la tablet prepara y el teléfono recoge— pero no hay cliente ni texto
+    que mandar: lo que hay es una dirección que abrir. Decir «mensaje
+    listo para enviar» y enseñar un adelanto del texto sería describir
+    otra cosa.
+  */
+  const esEnlace = p.motivo === MOTIVO_ENLACE;
+
   return {
-    titulo: "📤 Mensaje listo para enviar",
-    cuerpo,
+    titulo: esEnlace ? "Enlace de LILUS" : "📤 Mensaje listo para enviar",
+    cuerpo: esEnlace ? "Abre la bandeja para ver el enlace." : cuerpo,
     url: `/sistema/enviar/${id}`,
     acciones: extra
       ? [
@@ -246,6 +263,16 @@ export function avisoDeEnvio(
  * la lista; lo único que se pierde es el atajo.
  */
 export async function crearEnvio(p: {
+  /**
+   * El `updatedAt` del pedido cuando se armó el mensaje.
+   *
+   * Si llega, se comprueba contra la base antes de guardar: entre que la
+   * tablet compone el recado y alguien lo manda pueden pasar minutos, y
+   * en ese rato el pedido puede haber cambiado de estado o de dirección.
+   * Mandar el texto viejo sería decirle al cliente algo que ya no es
+   * cierto.
+   */
+  version?: string;
   texto: string;
   archivo?: string | null;
   tipo?: string | null;
@@ -255,18 +282,39 @@ export async function crearEnvio(p: {
   motivo?: string | null;
   creadoPor?: string | null;
 }): Promise<{ id: string }> {
-  const fila = await prisma.envioPendiente.create({
-    data: {
-      texto: p.texto,
-      archivo: p.archivo ?? null,
-      tipo: p.tipo ?? null,
-      telefono: p.telefono ?? null,
-      orderId: p.orderId ?? null,
-      cliente: p.cliente ?? null,
-      motivo: p.motivo ?? null,
-      creadoPor: p.creadoPor ?? null,
-    },
-    select: { id: true },
+  const fila = await prisma.$transaction(async (tx) => {
+    if (p.orderId && p.version) {
+      const pedido = await tx.order.findUnique({
+        where: { id: p.orderId },
+        select: { updatedAt: true },
+      });
+      if (!pedido || pedido.updatedAt.toISOString() !== p.version)
+        throw new Error("El pedido cambió mientras se preparaba el mensaje.");
+    }
+    return tx.envioPendiente.create({
+      data: {
+        /*
+          Nunca por detrás de la versión del pedido.
+
+          El reloj de la tablet y el de la laptop no van al segundo, y si
+          el recado quedara fechado antes que el pedido que lo motivó, la
+          lista lo ordenaría encima de cosas más viejas y el aviso de
+          «algo nuevo» no lo vería pasar.
+        */
+        createdAt: new Date(
+          Math.max(Date.now(), p.version ? Date.parse(p.version) : 0)
+        ),
+        texto: p.texto,
+        archivo: p.archivo ?? null,
+        tipo: p.tipo ?? null,
+        telefono: p.telefono ?? null,
+        orderId: p.orderId ?? null,
+        cliente: p.cliente ?? null,
+        motivo: p.motivo ?? null,
+        creadoPor: p.creadoPor ?? null,
+      },
+      select: { id: true },
+    });
   });
 
   try {
@@ -314,11 +362,21 @@ export async function enviosSinMandar(): Promise<number> {
  * O sea que esto significa «se sacó», no «se entregó». Es la misma
  * honestidad que el historial del pedido, donde dice «mensaje preparado».
  */
-export async function marcarEnviado(id: string): Promise<void> {
-  await prisma.envioPendiente.updateMany({
+export async function marcarEnviado(id: string): Promise<boolean> {
+  const cambio = await prisma.envioPendiente.updateMany({
     where: { id, enviadoAt: null },
     data: { enviadoAt: new Date() },
   });
+  /*
+    Devuelve si ESTA llamada fue la que lo marcó.
+
+    El mismo recado se marca desde dos sitios —el botón de la pantalla y
+    el del propio aviso en el teléfono— y los dos pueden llegar. El
+    `where` con `enviadoAt: null` hace que solo uno cuente; saber cuál
+    evita que el segundo recargue la lista y mueva lo que se está
+    mirando.
+  */
+  return cambio.count > 0;
 }
 
 /** Barrer los viejos, con su imagen si la llevaban. */

@@ -8,7 +8,9 @@ import {
   buildProductionUnits,
   type ProductoParaEtiqueta,
 } from "@/lib/order-utils";
+import type { Movimiento } from "@/lib/flujo-pedido";
 import { requireUser } from "@/lib/guard";
+import { TIPO_UBICACION } from "@/lib/ubicacion-bandeja";
 import {
   cambiarEstadoDePedido,
   type EstadoPedido,
@@ -38,6 +40,8 @@ type CreateOrderPayload = {
     lng?: number | null;
     postal?: string;
   };
+  /** La fila de la bandeja de la que salió el punto, si salió de ahí. */
+  ubicacionPendienteId?: string | null;
   carrierId: string;
   shippingCost: number;
   notes?: string;
@@ -176,6 +180,35 @@ export async function createOrderAction(payload: CreateOrderPayload) {
     productionUnits: { create: productionUnits },
   });
 
+  /*
+    La ubicación de la bandeja se da por usada ahora, no antes.
+
+    Antes el pedido no existía y no había a qué atarla; si el formulario
+    se abandonaba a medias, reservarla la habría escondido de la bandeja
+    para siempre sin que nadie la usara.
+
+    `updateMany` con `asignadoA: null` en el `where` es la reserva: si
+    alguien la asignó desde la bandeja mientras se llenaba el formulario,
+    no toca nada. Y no se aborta el pedido por eso — el punto ya está
+    guardado en la dirección, que es lo que importaba; lo único que queda
+    es una fila de más en la bandeja, que se descarta en dos toques.
+  */
+  if (data.ubicacionPendienteId) {
+    try {
+      await prisma.comprobantePendiente.updateMany({
+        where: {
+          id: data.ubicacionPendienteId,
+          tipo: TIPO_UBICACION,
+          asignadoA: null,
+        },
+        data: { asignadoA: order.id },
+      });
+      revalidatePath("/sistema/bandeja");
+    } catch (e) {
+      console.error("[bandeja] No se pudo marcar la ubicación como usada:", e);
+    }
+  }
+
   revalidatePath("/sistema/pedidos");
   revalidatePath("/sistema");
   // No redirect aquí — el wizard usa el orderId para avanzar al paso 5
@@ -202,41 +235,7 @@ export async function deleteOrdersAction(orderIds: string[]) {
 }
 
 export async function updateOrderStatusAction(
-  orderId: string,
-  status: EstadoPedido
+  orderId: string, status: EstadoPedido, op: Movimiento
 ) {
-  await requireUser();
-  // El trabajo está en `cambiar-estado.ts`, compartido con la app.
-  await cambiarEstadoDePedido(orderId, status);
-}
-
-export async function markAsShippedAction(
-  orderId: string,
-  trackingNumber: string
-) {
-  await requireUser();
-
-  const trimmed = trackingNumber.trim();
-  if (!trimmed) return { ok: false as const, error: "La guía no puede estar vacía" };
-  if (trimmed.length > 60) {
-    return { ok: false as const, error: "La guía es demasiado larga" };
-  }
-  const r = await cambiarEstadoDePedido(orderId, "SHIPPED", { guia: trimmed });
-  if (!r.ok) return { ok: false as const, error: r.error };
-  return { ok: true as const };
-}
-
-export async function updateTrackingAction(
-  orderId: string,
-  trackingNumber: string
-) {
-  await requireUser();
-
-  const trimmed = trackingNumber.trim();
-  await prisma.order.update({
-    where: { id: orderId },
-    data: { trackingNumber: trimmed || null },
-  });
-  revalidatePath(`/sistema/pedidos/${orderId}`);
-  return { ok: true as const };
+  return cambiarEstadoDePedido(orderId, status, op, await requireUser());
 }

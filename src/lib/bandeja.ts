@@ -1,4 +1,5 @@
 import "server-only";
+import { TIPO_UBICACION, leerUbicacion, asignarUbicacion, type UbicacionRecibida } from "./ubicacion-bandeja";
 import { prisma } from "./prisma";
 import { borrarArchivoDeComprobante } from "./comprobantes";
 import { anotarArchivoGuardado } from "./anotar-comprobante";
@@ -43,6 +44,7 @@ export type PendienteEnBandeja = {
   archivo: string;
   tipo: string;
   bytes: number;
+  ubicacion: UbicacionRecibida | null;
   texto: string | null;
   creadoPor: string | null;
   createdAt: string;
@@ -61,7 +63,8 @@ export async function pendientesEnBandeja(): Promise<PendienteEnBandeja[]> {
     archivo: f.archivo,
     tipo: f.tipo,
     bytes: f.bytes,
-    texto: f.texto,
+    ubicacion: f.tipo === TIPO_UBICACION ? leerUbicacion(f.texto) : null,
+    texto: f.tipo === TIPO_UBICACION ? null : f.texto,
     creadoPor: f.creadoPor,
     createdAt: f.createdAt.toISOString(),
   }));
@@ -78,18 +81,20 @@ export async function pendientesEnBandeja(): Promise<PendienteEnBandeja[]> {
 export async function resumenDeBandeja(): Promise<{
   pendientes: number;
   ultima: string | null;
+  esUbicacion: boolean;
 }> {
   const [pendientes, ultima] = await Promise.all([
     prisma.comprobantePendiente.count({ where: { asignadoA: null } }),
     prisma.comprobantePendiente.findFirst({
       where: { asignadoA: null },
       orderBy: { createdAt: "desc" },
-      select: { createdAt: true },
+      select: { createdAt: true, tipo: true },
     }),
   ]);
 
   return {
     pendientes,
+    esUbicacion: ultima?.tipo === TIPO_UBICACION,
     ultima: ultima?.createdAt.toISOString() ?? null,
   };
 }
@@ -136,13 +141,16 @@ export type Asignado =
  */
 export async function asignarPendiente(
   id: string,
-  orderId: string
+  orderId: string,
+  reemplazar = false
 ): Promise<Asignado> {
   const pendiente = await prisma.comprobantePendiente.findUnique({
     where: { id },
     select: { id: true, archivo: true, tipo: true, bytes: true, asignadoA: true },
   });
-  if (!pendiente) return { ok: false, error: "Ese comprobante ya no está" };
+  if (!pendiente) return { ok: false, error: "Ya no está en la bandeja." };
+  if (pendiente.tipo === TIPO_UBICACION)
+    return prisma.$transaction(tx => asignarUbicacion(tx, id, orderId, reemplazar === true));
   /*
     Si ya se asignó, no se asigna otra vez.
 
@@ -203,8 +211,9 @@ export async function descartarPendiente(
     return { ok: false, error: "Esa ya está en un pedido: bórrala desde ahí" };
   }
 
-  await prisma.comprobantePendiente.delete({ where: { id: pendiente.id } });
-  await borrarArchivoDeComprobante(pendiente.archivo);
+  const borrado = await prisma.comprobantePendiente.deleteMany({ where: { id: pendiente.id, asignadoA: null } });
+  if (!borrado.count) return { ok: false, error: "Ya no está pendiente." };
+  if (pendiente.archivo) await borrarArchivoDeComprobante(pendiente.archivo);
   return { ok: true };
 }
 
@@ -232,7 +241,7 @@ export async function limpiarBandeja(): Promise<number> {
   });
 
   for (const vieja of viejas) {
-    if (vieja.asignadoA) continue;
+    if (vieja.asignadoA || !vieja.archivo) continue;
     try {
       await borrarArchivoDeComprobante(vieja.archivo);
     } catch (e) {

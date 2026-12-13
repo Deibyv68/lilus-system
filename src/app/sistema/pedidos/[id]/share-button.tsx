@@ -26,14 +26,14 @@ import {
 } from "@/lib/share-message";
 
 export function ShareButton({
-  orderId,
+  orderId, version,
   order,
   status,
   customerPhone,
   customerContactPhone,
   carrierTrackingTemplate,
 }: {
-  orderId: string;
+  orderId: string; version: string;
   order: ShareableOrder;
   status: OrderStatus;
   customerPhone: string | null;
@@ -90,7 +90,7 @@ export function ShareButton({
         telefono: waPhone,
         orderId,
         cliente: order.customerName,
-        motivo: "estado",
+        motivo: "estado", version,
       });
       return;
     }

@@ -1,3 +1,6 @@
+import { Pestanas } from "./pestanas";
+import { Acuse, ArchivoParaTablet } from "./acuse";
+import { estadosPuente } from "@/lib/estados-puente";
 import { Inbox } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { PageHeader } from "@/components/page-header";
@@ -39,6 +42,7 @@ export default async function Bandeja() {
       take: 30,
       select: {
         id: true,
+        shippingAddressId: true,
         orderNumber: true,
         status: true,
         total: true,
@@ -49,6 +53,7 @@ export default async function Bandeja() {
     }),
   ]);
 
+  const estados = await estadosPuente("tablet", pendientes.map(p => p.id));
   return (
     <>
       {/* Le pasa al menú la cuenta de verdad: ver la nota en el componente. */}
@@ -58,27 +63,30 @@ export default async function Bandeja() {
         title="Bandeja"
         description={
           pendientes.length === 0
-            ? "Los comprobantes que manden desde el teléfono aparecen aquí."
-            : `${pendientes.length} comprobante${pendientes.length === 1 ? "" : "s"} esperando pedido.`
+            ? "Aquí llegan ubicaciones, comprobantes y archivos del teléfono."
+            : `${pendientes.length} pendiente${pendientes.length === 1 ? "" : "s"} por asignar.`
         }
       />
 
+      <Pestanas />
+      <ArchivoParaTablet />
+      <Acuse lado="tablet" ids={pendientes.map(p => p.id)} />
       {pendientes.length === 0 ? (
         <div className="rounded-2xl border border-dashed px-6 py-16 text-center">
           <Inbox className="mx-auto mb-3 size-10 text-muted-foreground/40" />
           <p className="font-medium">La bandeja está vacía</p>
           <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">
-            Cuando llegue un comprobante por WhatsApp al teléfono, compártelo
-            con LILUS y toca «Mandar a la bandeja». Aparecerá aquí para
-            asignarlo con calma.
+            Envía una foto, un PDF o una ubicación desde el teléfono.
           </p>
         </div>
       ) : (
         <ListaDeBandeja
+          estados={estados}
           pendientes={pendientes}
           dias={DIAS_EN_BANDEJA}
           pedidos={pedidos.map((p) => ({
             id: p.id,
+            conDireccion: !!p.shippingAddressId,
             orderNumber: p.orderNumber,
             status: p.status,
             total: p.total,

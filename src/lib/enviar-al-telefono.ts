@@ -59,7 +59,11 @@ export function useEnviarAlTelefono() {
   async function enviar(p: ParaElTelefono): Promise<boolean> {
     setEnviando(true);
     try {
-      await enviarAlTelefonoAction(p);
+      const resultado = await enviarAlTelefonoAction(p);
+      if (!resultado.ok) {
+        toast.error(resultado.error);
+        return false;
+      }
       toast.success("Enviado al teléfono ✓", {
         description: "Ahí está el mensaje listo para mandar por WhatsApp.",
       });

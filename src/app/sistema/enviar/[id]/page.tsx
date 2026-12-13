@@ -1,3 +1,6 @@
+import { AbrirEnlace } from "./abrir";
+import { MOTIVO_ENLACE } from "@/lib/destino-kiosco";
+import { Acuse } from "../../bandeja/acuse";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Clock } from "lucide-react";
@@ -34,6 +37,7 @@ export default async function Enviar({
   const { id } = await params;
   const envio = await envioPorId(id);
   if (!envio) notFound();
+  const enlace = envio.motivo === MOTIVO_ENLACE;
 
   /*
     El número del pedido se busca aparte.
@@ -46,16 +50,17 @@ export default async function Enviar({
   const pedido = envio.orderId
     ? await prisma.order.findUnique({
         where: { id: envio.orderId },
-        select: { id: true, orderNumber: true },
+        select: { id: true, orderNumber: true, updatedAt: true },
       })
     : null;
 
   return (
     <>
+      <Acuse lado="telefono" ids={[id]} abierto />
       <PageHeader
-        title="Mandar este mensaje"
+        title={enlace ? "Enlace de la tablet" : "Mandar este mensaje"}
         description={
-          envio.cliente
+          enlace ? envio.cliente ?? "Comprueba el destino antes de abrirlo." : envio.cliente
             ? `Para ${envio.cliente}${envio.creadoPor ? ` · lo preparó ${envio.creadoPor}` : ""}`
             : "Elige el chat al compartirlo."
         }
@@ -65,13 +70,15 @@ export default async function Enviar({
         <p className="mb-4 flex items-center gap-2 rounded-xl border border-emerald-600/30 bg-emerald-600/10 px-4 py-3 text-sm">
           <Clock className="size-4 shrink-0 text-emerald-700" />
           <span>
-            Ya se sacó el {formatDateTime(envio.enviadoAt)}. Puedes volver a
-            mandarlo si hace falta.
+            {enlace ? "Enlace utilizado" : "Mensaje preparado"} · {formatDateTime(envio.enviadoAt)}
           </span>
         </p>
       )}
 
-      <SacarElMensaje envio={envio} />
+      {enlace ? <AbrirEnlace id={id} texto={envio.texto} /> : envio.orderId && ["estado", "cobro"].includes(envio.motivo ?? "") &&
+        (!pedido || pedido.updatedAt > new Date(envio.createdAt)) ?
+        <p role="alert" className="rounded-xl border p-4">El pedido cambió. Prepara un mensaje nuevo desde el pedido.</p> :
+        <SacarElMensaje envio={envio} />}
 
       {pedido && (
         <Button asChild variant="outline" className="mt-4 w-full">
@@ -82,7 +89,7 @@ export default async function Enviar({
       )}
 
       <Button asChild variant="ghost" className="mt-2 w-full">
-        <Link href="/sistema/enviar">Ver todo lo que hay por mandar</Link>
+        <Link href="/sistema/enviar">Volver a la bandeja</Link>
       </Button>
     </>
   );

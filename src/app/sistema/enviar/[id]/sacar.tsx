@@ -6,7 +6,7 @@ import { Share2, MessageCircle, Copy, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useKiosco } from "@/lib/kiosco";
 import type { EnvioParaMandar } from "@/lib/envios-al-telefono";
-import { marcarEnviadoAction } from "../actions";
+import { marcarEnviadoAction, mensajeVigenteAction } from "../actions";
 
 /**
  * Los tres botones que sacan el mensaje del teléfono.
@@ -55,10 +55,7 @@ export function SacarElMensaje({ envio }: { envio: EnvioParaMandar }) {
     apunte falla se pierde una marca; al revés, se perdería el mensaje.
   */
   function anotar() {
-    void marcarEnviadoAction(envio.id, {
-      orderId: envio.orderId,
-      motivo: envio.motivo,
-    });
+    void marcarEnviadoAction(envio.id);
   }
 
   /**
@@ -70,7 +67,19 @@ export function SacarElMensaje({ envio }: { envio: EnvioParaMandar }) {
    * pide y se adjunta DENTRO de la promesa que ya arrancó — y si tarda,
    * tarda el menú, no se pierde.
    */
-  function compartir() {
+  async function vigente() {
+    if (!envio.orderId) return true;
+    try {
+      if (await mensajeVigenteAction(envio.id)) return true;
+      toast.error("El pedido cambió. Vuelve a preparar el mensaje.");
+    } catch {
+      toast.error("No se pudo verificar el pedido. Revisa la conexión.");
+    }
+    return false;
+  }
+
+  async function compartir() {
+    if (!(await vigente())) return;
     const datos: ShareData = { text: envio.texto };
 
     const promesa = envio.archivo
@@ -116,6 +125,7 @@ export function SacarElMensaje({ envio }: { envio: EnvioParaMandar }) {
   }
 
   async function copiar() {
+    if (!(await vigente())) return;
     try {
       await navigator.clipboard.writeText(envio.texto);
       setCopiado(true);
@@ -199,18 +209,15 @@ export function SacarElMensaje({ envio }: { envio: EnvioParaMandar }) {
 
           {envio.telefono && (
             <Button
-              asChild
+              onClick={async () => {
+                if (!(await vigente())) return;
+                anotar();
+                window.location.assign(waUrl);
+              }}
               className="h-14 w-full bg-green-600 text-base text-white hover:bg-green-700"
             >
-              <a
-                href={waUrl}
-                target="_blank"
-                rel="noreferrer"
-                onClick={anotar}
-              >
                 <MessageCircle className="size-5" />
                 WhatsApp a {envio.cliente?.split(" ")[0] ?? "la clienta"}
-              </a>
             </Button>
           )}
 

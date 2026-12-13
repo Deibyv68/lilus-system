@@ -260,6 +260,7 @@ export function MapaDireccion({
   onElegir,
   valorInicial,
   tema = "tienda",
+  sinAccion = false,
 }: {
   onElegir: (u: UbicacionElegida) => void;
   valorInicial?: { lat: number; lng: number } | null;
@@ -272,6 +273,15 @@ export function MapaDireccion({
    * cambian las clases del marco, nunca lo que hace.
    */
   tema?: "tienda" | "panel";
+  /**
+   * Sin botón de acción: el mapa es solo para mirar.
+   *
+   * En el emergente de las ubicaciones de la bandeja el mapa está para
+   * comprobar que el punto es el bueno, y la dirección la trae «Usar
+   * esta» al cerrar. Un botón de traerla ahí haría que el punto contara
+   * como movido a mano sin que nadie lo haya tocado.
+   */
+  sinAccion?: boolean;
 }) {
   const contenedor = useRef<HTMLDivElement>(null);
   const mapa = useRef<MapaLeaflet | null>(null);
@@ -279,6 +289,16 @@ export function MapaDireccion({
   const [listo, setListo] = useState(false);
   const [buscando, setBuscando] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
+  const [hayPunto, setHayPunto] = useState(!!valorInicial);
+
+  /*
+    Volver a preguntarle al mapa por el punto que ya está marcado.
+
+    `poner` vive dentro del efecto que construye el mapa —necesita a
+    Leaflet y al propio mapa, que solo existen ahí— así que se deja aquí
+    una manija para poder llamarla desde un botón.
+  */
+  const volverAPreguntar = useRef<(() => void) | null>(null);
 
   /*
     `onElegir` en una ref y no en las dependencias del efecto.
@@ -412,7 +432,13 @@ export function MapaDireccion({
       let tareaPendiente: ReturnType<typeof setTimeout> | null = null;
       let generacion = 0;
 
+      volverAPreguntar.current = () => {
+        const p = marcador.current?.getLatLng();
+        if (p) poner(p.lat, p.lng);
+      };
+
       function poner(lat: number, lng: number) {
+        setHayPunto(true);
         if (marcador.current) {
           marcador.current.setLatLng([lat, lng]);
         } else {
@@ -549,14 +575,44 @@ export function MapaDireccion({
         <p className={`text-xs ${claseTenue}`}>
           Toca el mapa donde entregamos. Puedes mover el punto.
         </p>
-        <button
-          type="button"
-          onClick={usarMiUbicacion}
-          disabled={!listo || buscando}
-          className={claseBoton}
-        >
-          {buscando ? "Buscando…" : "Usar mi ubicación"}
-        </button>
+        {/*
+          En la tienda, el GPS. En el panel, no.
+
+          «Usar mi ubicación» tiene sentido cuando quien marca el punto
+          vive ahí: la clienta se sitúa sola y acierta más que escribiendo
+          la calle. Pero en el panel se cargan pedidos de OTRA gente, y
+          ahí el GPS apunta al taller — el único sitio donde seguro que no
+          hay que entregar.
+
+          En su lugar, volver a preguntar por el punto que ya está
+          marcado. Sirve cuando Nominatim u Overpass no contestaron a la
+          primera —tienen turnos y los reparten mal a ratos— y cuando el
+          mapa dijo que no conocía la calle: a veces a la segunda sí.
+        */}
+        {sinAccion ? null : esPanel ? (
+          <button
+            type="button"
+            onClick={() => volverAPreguntar.current?.()}
+            disabled={!listo || buscando || !hayPunto}
+            className={claseBoton}
+            title={
+              hayPunto
+                ? "Le pregunta al mapa la calle de este punto"
+                : "Marca un punto primero"
+            }
+          >
+            {buscando ? "Buscando…" : "Traer la dirección del punto"}
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={usarMiUbicacion}
+            disabled={!listo || buscando}
+            className={claseBoton}
+          >
+            {buscando ? "Buscando…" : "Usar mi ubicación"}
+          </button>
+        )}
       </div>
 
       <div

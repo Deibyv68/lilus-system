@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { claveGuia, formatoGuia, prefijoGuia } from "@/lib/formato-guia";
 import { PageHeader } from "@/components/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -16,11 +17,13 @@ import { CantonesPorZona } from "./cantones-por-zona";
 export const dynamic = "force-dynamic";
 
 export default async function ShippingPage() {
-  const [zones, carriers, rates] = await Promise.all([
+  const [zones, carriers, rates, formatos] = await Promise.all([
     prisma.shippingZone.findMany({ orderBy: { name: "asc" } }),
     prisma.carrier.findMany({ orderBy: { name: "asc" } }),
     prisma.shippingRate.findMany(),
+    prisma.setting.findMany({ where: { key: { startsWith: prefijoGuia } } }),
   ]);
+  const porClave = new Map(formatos.map(f => [f.key, f.value]));
 
   return (
     <>
@@ -30,7 +33,9 @@ export default async function ShippingPage() {
       />
 
       <div className="space-y-6">
-        <ZoneCarrierForms zones={zones} carriers={carriers} />
+        <ZoneCarrierForms zones={zones} carriers={carriers.map(c => ({
+          id: c.id, name: c.name, formato: formatoGuia(c.name, porClave.get(claveGuia(c.id))),
+        }))} />
 
         {zones.length > 0 && (
           <Card>

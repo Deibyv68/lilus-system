@@ -1,11 +1,10 @@
 import Link from "next/link";
 import { AlertTriangle, ArrowLeft } from "lucide-react";
-import { prisma } from "@/lib/prisma";
 import { PageHeader } from "@/components/page-header";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { resolverEnlaceDeMapsAction } from "../pedidos/nuevo/resolver-maps";
-import { ElegirDondeVaLaUbicacion } from "./elegir";
+import { EnviarUbicacion } from "./enviar";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +33,7 @@ export default async function Ubicacion({
   searchParams: Promise<{ g?: string }>;
 }) {
   const { g } = await searchParams;
-  const crudo = g ? decodeURIComponent(g) : "";
+  const crudo = typeof g === "string" ? g : "";
 
   /*
     Se usa la misma acción que el pedido manual al pegar un enlace.
@@ -77,47 +76,13 @@ export default async function Ubicacion({
     );
   }
 
-  const pedidos = await prisma.order.findMany({
-    /*
-      Cancelados fuera, y solo los que tienen dirección: a un pedido sin
-      dirección de envío no hay dónde pegarle un punto.
-    */
-    where: { status: { not: "CANCELLED" }, shippingAddressId: { not: null } },
-    orderBy: [{ status: "asc" }, { createdAt: "desc" }],
-    take: 30,
-    select: {
-      id: true,
-      orderNumber: true,
-      status: true,
-      total: true,
-      createdAt: true,
-      customer: { select: { name: true } },
-      comprobantes: { select: { aceptado: true, montoConfirmado: true } },
-    },
-  });
-
   return (
-    <>
-      <PageHeader
-        title="¿De qué pedido es esta ubicación?"
-        description="Llegó desde otra app. Elige a cuál pertenece."
-      />
-
-      <ElegirDondeVaLaUbicacion
-        lat={punto.lat}
-        lng={punto.lng}
-        calleDelMapa={lugar?.calle || null}
-        postalDelMapa={lugar?.postal || null}
-        pedidos={pedidos.map((p) => ({
-          id: p.id,
-          orderNumber: p.orderNumber,
-          status: p.status,
-          total: p.total,
-          createdAt: p.createdAt.toISOString(),
-          cliente: p.customer.name,
-          comprobantes: p.comprobantes,
-        }))}
-      />
-    </>
+    <div className="mx-auto max-w-lg">
+      <PageHeader title="Ubicación recibida" description="Envía el punto a la bandeja para elegir el pedido en la tablet." />
+      <EnviarUbicacion key={crudo} punto={{
+        lat: punto.lat, lng: punto.lng,
+        calle: lugar?.calle || null, postal: lugar?.postal || null,
+      }} />
+    </div>
   );
 }

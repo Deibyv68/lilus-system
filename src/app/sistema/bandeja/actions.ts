@@ -3,6 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/guard";
 import { asignarPendiente, descartarPendiente } from "@/lib/bandeja";
+import { acusar, type Lado } from "@/lib/estados-puente";
+import { guardarComprobante } from "@/lib/comprobantes";
+import { mandarALaBandeja } from "@/lib/bandeja";
 import { prisma } from "@/lib/prisma";
 
 /**
@@ -15,10 +18,10 @@ import { prisma } from "@/lib/prisma";
  * para el segundo.
  */
 
-export async function asignarPendienteAction(id: string, orderId: string) {
+export async function asignarPendienteAction(id: string, orderId: string, reemplazar = false) {
   await requireUser();
 
-  const r = await asignarPendiente(id, orderId);
+  const r = await asignarPendiente(id, orderId, reemplazar);
   if (!r.ok) return r;
 
   revalidatePath("/sistema/bandeja");
@@ -51,4 +54,22 @@ export async function descartarPendienteAction(id: string) {
   revalidatePath("/sistema/bandeja");
   revalidatePath("/sistema");
   return r;
+}
+
+export async function confirmarLectura(lado: Lado, ids: string[], abierto: boolean) {
+  await requireUser();
+  if (!["telefono", "tablet"].includes(lado) || !Array.isArray(ids) || ids.length > 60 ||
+      !ids.every(id => typeof id === "string" && id.length <= 80) || typeof abierto !== "boolean") return false;
+  return acusar(lado, ids, abierto);
+}
+
+export async function compartirArchivo(datos: FormData) {
+  const user = await requireUser();
+  const file = datos.get("archivo");
+  if (!(file instanceof File)) return { error: "Elige una imagen o un PDF." };
+  const archivo = await guardarComprobante(file).catch(() => null);
+  if (!archivo) return { error: "Revisa que sea una imagen o PDF de hasta 8 MB." };
+  await mandarALaBandeja({ ...archivo, texto: file.name.slice(0, 100), creadoPor: user.name });
+  revalidatePath("/sistema/bandeja");
+  return { error: null };
 }

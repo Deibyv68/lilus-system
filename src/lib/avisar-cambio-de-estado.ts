@@ -3,30 +3,16 @@ import { prisma } from "./prisma";
 import { anotarEvento } from "./historial-pedido";
 import {
   avisarPagoConfirmado,
+  avisarRectificacion,
   avisarEnviado,
   type PedidoParaAviso,
 } from "./avisos-pedido";
 import { buildTrackingUrl } from "./share-message";
-import type { EstadoPedido } from "./estados-pedido";
+import { etiquetaDeEstado, type EstadoPedido } from "./estados-pedido";
 
 /**
  * Mandar el correo que corresponde cuando un pedido cambia de estado.
  *
- * ── Solo dos estados avisan ──
- *
- * PAGADO y ENVIADO. Los demás no le dicen nada útil a quien compró:
- * «empaquetado» es información de taller, y «entregado» llega cuando la
- * caja ya está en sus manos — un correo diciéndoselo es ruido.
- *
- * ── Por qué no se manda dos veces ──
- *
- * Un estado se puede mover y volver a mover: se marca enviado, se ve que
- * era otro pedido, se deshace, se vuelve a marcar. Sin comprobar nada,
- * cada vuelta le manda otro correo a la misma persona diciendo lo mismo,
- * y tres «tu pedido va en camino» seguidos parecen un sistema roto.
- *
- * Se mira el historial del propio pedido, que ya guarda qué correos
- * salieron. Sin tabla nueva y sin banderas.
  */
 
 /** Qué correo corresponde a cada estado. Lo que no está aquí, no avisa. */
@@ -37,15 +23,17 @@ const CORREO_DE_ESTADO: Partial<Record<EstadoPedido, string>> = {
 
 export async function avisarDelCambioDeEstado(
   orderId: string,
-  estado: EstadoPedido
+  estado: EstadoPedido,
+  version: string,
+  rectificar = false
 ): Promise<void> {
-  const clase = CORREO_DE_ESTADO[estado];
+  const clase = rectificar ? "correccion" : CORREO_DE_ESTADO[estado];
   if (!clase) return;
 
   try {
     // ¿Ya salió este correo para este pedido?
     const yaSalio = await prisma.eventoDePedido.findFirst({
-      where: { orderId, tipo: "CORREO", mensaje: clase, detalle: "ok" },
+      where: { orderId, tipo: "CORREO", mensaje: clase, detalle: "ok", createdAt: { gte: new Date(version) } },
       select: { id: true },
     });
     if (yaSalio) return;
@@ -53,6 +41,7 @@ export async function avisarDelCambioDeEstado(
     const pedido = await prisma.order.findUnique({
       where: { id: orderId },
       select: {
+        status: true, updatedAt: true,
         orderNumber: true,
         publicToken: true,
         total: true,
@@ -71,6 +60,7 @@ export async function avisarDelCambioDeEstado(
       la dueña carga a mano desde el panel muchas veces no lo tienen —los
       recibió por WhatsApp— y ahí el aviso lo da ella por el mismo sitio.
     */
+    if (pedido?.status !== estado || pedido.updatedAt.toISOString() !== version) return;
     if (!pedido?.publicToken || !pedido.customer.email) return;
 
     const p: PedidoParaAviso = {
@@ -87,8 +77,9 @@ export async function avisarDelCambioDeEstado(
       items: pedido.items,
     };
 
-    const salio =
-      estado === "PAID"
+    const salio = rectificar
+      ? await avisarRectificacion(p, etiquetaDeEstado(estado), pedido.trackingNumber)
+      : estado === "PAID"
         ? await avisarPagoConfirmado(p)
         : await avisarEnviado(p, {
             transportadora: pedido.carrier?.name ?? null,

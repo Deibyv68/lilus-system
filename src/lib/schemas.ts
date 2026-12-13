@@ -94,6 +94,13 @@ export const orderItemSchema = z.object({
 export const orderSchema = z.object({
   customer: customerSchema,
   address: shippingAddressSchema,
+  /*
+    La ubicación de la bandeja de la que salió el punto, si salió de ahí.
+
+    Es un id, no un dato de la dirección: lo único que hace es decir qué
+    fila de la bandeja hay que dar por usada cuando el pedido exista.
+  */
+  ubicacionPendienteId: z.string().max(200).nullable().optional(),
   carrierId: z.string().min(1, "Selecciona transportadora"),
   shippingCost: z.coerce.number().min(0),
   notes: z.string().max(2000).optional().or(z.literal("")),

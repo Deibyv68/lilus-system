@@ -424,3 +424,22 @@ export async function avisarAlAdmin(p: PedidoParaAviso): Promise<boolean> {
     texto,
   });
 }
+
+/** La razón interna de la corrección nunca se incluye en el aviso al cliente. */
+export async function avisarRectificacion(p: PedidoParaAviso, estado: string, guia: string | null) {
+  if (!p.clienteEmail) return false;
+  const enlace = `${baseUrl()}/pedido/${p.publicToken}`;
+  const asunto = `Actualización de tu pedido ${p.orderNumber}`;
+  const detalle = `Corregimos la información de tu pedido. El estado actual es «${estado}».` +
+    (guia ? ` La guía vigente es ${guia}.` : "") +
+    " Consulta los datos actualizados antes de realizar cualquier pago.";
+  return enviarCorreo({
+    para: p.clienteEmail,
+    asunto,
+    texto: detalle + "\n" + enlace,
+    html: plantilla(escapar(asunto), `<p>${escapar(detalle)}</p>${boton("Ver mi pedido", enlace)}`, {
+      entradilla: "Consulta el estado actualizado de tu pedido.",
+      pie: pieDeContacto((await ajustes()).whatsapp),
+    }),
+  });
+}

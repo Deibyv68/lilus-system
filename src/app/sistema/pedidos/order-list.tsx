@@ -1,5 +1,6 @@
 "use client";
 
+import { estadoDePago } from "@/lib/pago-del-pedido";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -20,7 +21,6 @@ import {
   ChevronRight,
   Printer,
   X,
-  CheckCircle2,
   Trash2,
   AlertTriangle,
   Globe,
@@ -156,23 +156,7 @@ export function OrderList({ orders }: { orders: Order[] }) {
   return (
     <>
       {/* Barra de control de selección */}
-      {!selectionMode ? (
-        <div className="mb-4 flex items-center justify-between gap-2">
-          <p className="text-xs text-muted-foreground">
-            Toca un pedido para ver el detalle.
-          </p>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={enterSelection}
-            className="h-9"
-          >
-            <CheckCircle2 className="size-4" />
-            Seleccionar varios
-          </Button>
-        </div>
-      ) : (
+      {selectionMode && (
         <div className="sticky top-0 z-20 -mx-4 sm:mx-0 mb-3 px-4 sm:px-4 py-3 bg-primary text-primary-foreground rounded-none sm:rounded-xl shadow-lg flex items-center gap-2">
           <Button
             type="button"
@@ -263,6 +247,7 @@ export function OrderList({ orders }: { orders: Order[] }) {
       </Dialog>
 
       <Filtros
+        seleccionar={selectionMode ? undefined : enterSelection}
         atajo={atajo}
         onAtajo={setAtajo}
         cuentas={cuentas}
@@ -401,7 +386,7 @@ function OrderCardContent({ o }: { o: Order }) {
             total={o.total}
             comprobantes={o.comprobantes}
           />
-          <ChipDeEspera estado={o.status} creadoEn={o.createdAt} />
+          {!estadoDePago(o.comprobantes, o.total).cuadra && <ChipDeEspera estado={o.status} creadoEn={o.createdAt} />}
           {o.carrier && (
             <Badge variant="outline" className="text-3xs">
               {o.carrier.name}

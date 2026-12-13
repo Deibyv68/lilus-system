@@ -1,16 +1,13 @@
 "use client";
 
 import { EscanearGuia } from "./escanear-guia";
+import { formatoInvalido, type FormatoGuia } from "@/lib/formato-guia";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { destinos, correccion, type Movimiento } from "@/lib/flujo-pedido";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ESTADOS, etiquetaDeEstado, type EstadoPedido as Status } from "@/lib/estados-pedido";
 import {
   Dialog,
   DialogContent,
@@ -22,8 +19,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { Truck, AlertTriangle } from "lucide-react";
-import { updateOrderStatusAction, markAsShippedAction } from "../actions";
+
+import { updateOrderStatusAction } from "../actions";
 import { registrarMensajeAction } from "./registrar-mensaje";
 import { formatCurrency } from "@/lib/format";
 import {
@@ -35,21 +32,12 @@ import {
 } from "@/lib/share-message";
 import { useEnviarAlTelefono } from "@/lib/enviar-al-telefono";
 
-const OPTIONS = [
-  { value: "PENDING", label: "Pendiente" },
-  { value: "PAID", label: "Pagado" },
-  { value: "PACKED", label: "Empaquetado" },
-  { value: "SHIPPED", label: "Enviado" },
-  { value: "DELIVERED", label: "Entregado" },
-  { value: "CANCELLED", label: "Cancelado" },
-] as const;
-
-type Status = (typeof OPTIONS)[number]["value"];
-
 export function StatusSelector({
+  version, pagos, reembolsado, correoDisponible,
   id,
   status,
   carrierName,
+  formatoGuia,
   existingTracking,
   pedido,
   telefono,
@@ -58,8 +46,13 @@ export function StatusSelector({
   cobro,
 }: {
   id: string;
-  status: string;
+  status: Status;
+  version: string;
+  correoDisponible: boolean;
+  pagos: { id: string; monto: number; metodo: string | null }[];
+  reembolsado: boolean;
   carrierName: string | null;
+  formatoGuia: FormatoGuia;
   existingTracking: string | null;
   /** Para poder ofrecer el aviso al cliente en el mismo gesto. */
   pedido: ShareableOrder;
@@ -78,45 +71,42 @@ export function StatusSelector({
     confirmado: number;
     falta: number;
     porRevisar: number;
-    hayComprobantes: boolean;
   };
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const { enKiosco, enviar } = useEnviarAlTelefono();
-  const [shipDialogOpen, setShipDialogOpen] = useState(false);
-  const [cobroDialogOpen, setCobroDialogOpen] = useState(false);
+  const [destino, elegir] = useState<Status | null>(null);
+  const [avisarCorreccion, avisar] = useState(false);
+  const [motivo, setMotivo] = useState("");
   const [tracking, setTracking] = useState(existingTracking ?? "");
-
-  /*
-    Cuándo preguntar antes de dar un pedido por pagado.
-
-    Solo si hay comprobantes Y no cubren el total. Sin comprobantes no se
-    pregunta nada: los pedidos que se cargan a mano —una venta por
-    WhatsApp, un pago en efectivo— no tienen ninguno, y avisar ahí sería
-    una alarma en cada pedido normal. A la tercera alarma falsa ya nadie
-    las lee, y entonces tampoco se lee la que sí importaba.
-  */
-  const faltaPorCubrir = cobro.hayComprobantes && cobro.falta > 0;
-
-  /*
-    Cambiar el estado y avisar al cliente son el mismo gesto.
-
-    Antes eran dos: se cambiaba el estado arriba y el botón de avisar
-    estaba más abajo, esperando a que alguien se acordara. Y avisar es lo
-    que le importa a quien compró — el estado en la base no lo ve nadie.
-
-    Se ofrece en un aviso con botón en vez de abrir WhatsApp solo. Abrirlo
-    sin preguntar secuestraría la pantalla cada vez que se corrige un
-    estado mal puesto, y hay veces que no hay nada que avisar.
-  */
-  function ofrecerAviso(nuevoEstado: Status) {
+  const [metodo, setMetodo] = useState<"Efectivo" | "Transferencia" | null>(null);
+  const [monto, setMonto] = useState("");
+  const [rectificar, setRectificar] = useState("");
+  const cancelado = status === "CANCELLED";
+  const devolver = cancelado && destino === "CANCELLED";
+  const manual = metodo !== null;
+  const pedirMotivo = destino && !manual && (rectificar || correccion(status, destino));
+  const envio = destino === "SHIPPED" && !manual && status !== "DELIVERED";
+  const guiaInvalida = envio && formatoInvalido(formatoGuia, tracking);
+  const opciones = reembolsado ? [] : destinos(status, !cobro.falta);
+  const saldo = formatCurrency(cobro.falta);
+  function abrir(nuevo: Status, tipo: "normal" | "manual" | "rectificar" = "normal") {
+    avisar(false);
+    setMotivo("");
+    setMonto("");
+    setTracking(existingTracking ?? "");
+    setRectificar(tipo === "rectificar" ? pagos[0].id : "");
+    setMetodo(tipo === "manual" ? "Efectivo" : null);
+    elegir(nuevo);
+  }
+  function ofrecerAviso(nuevoEstado: Status, guia: string | null, revision: string) {
     const conGuia: ShareableOrder = {
       ...pedido,
-      trackingNumber: pedido.trackingNumber ?? existingTracking,
+      trackingNumber: guia,
       trackingUrl: buildTrackingUrl(
         plantillaGuia,
-        pedido.trackingNumber ?? existingTracking
+        guia
       ),
     };
     const mensaje = buildStatusMessage(conGuia, nuevoEstado);
@@ -155,7 +145,7 @@ export function StatusSelector({
               telefono: numero,
               orderId: id,
               cliente: pedido.customerName,
-              motivo: "estado",
+              motivo: "estado", version: revision,
             });
             return;
           }
@@ -168,198 +158,125 @@ export function StatusSelector({
     });
   }
 
-  function handleChange(value: string) {
-    // Si va a SHIPPED y aún no tiene guía, abrimos el diálogo
-    if (value === "SHIPPED" && !existingTracking) {
-      setShipDialogOpen(true);
-      return;
-    }
-    /*
-      Se pregunta, no se impide.
-
-      Un pedido puede estar pagado de verdad sin que los comprobantes lo
-      demuestren: pagó en efectivo al recibir, transfirió y nunca subió la
-      captura, o la transferencia se ve en el estado de cuenta y punto.
-      Quien mira el banco sabe más que esta suma, y bloquearla la dejaría
-      peleando con su propio sistema.
-
-      Lo que sí hace falta es que sea un acto deliberado, porque al marcar
-      pagado el cliente deja de ver que debe algo.
-    */
-    if (value === "PAID" && faltaPorCubrir) {
-      setCobroDialogOpen(true);
-      return;
-    }
-    aplicar(value);
-  }
-
-  function aplicar(value: string) {
+  function confirmar() {
+    if (!destino || isPending) return;
+    const op: Movimiento = { avisarCorreccion, version, motivo, devolver, rectificarPago: rectificar || undefined };
+    if (envio) op.guia = tracking;
+    if (metodo) op.cobro = { metodo, monto: Number(monto.replace(",", ".")) };
     startTransition(async () => {
       try {
-        await updateOrderStatusAction(id, value as Status);
-        setCobroDialogOpen(false);
-        ofrecerAviso(value as Status);
-        router.refresh();
+        const res = await updateOrderStatusAction(id, destino, op);
+        if (!res.ok) {
+          toast.error(res.error);
+        } else {
+          elegir(null);
+          if (!devolver && !rectificar && (envio || (status !== destino && !pedirMotivo)))
+            ofrecerAviso(destino, res.guia, res.version);
+          else toast.success("Cambio registrado en el historial");
+        }
       } catch {
-        toast.error("No se pudo actualizar");
+        toast.error("No se pudo confirmar el cambio. Revisa el pedido antes de repetirlo.");
+      } finally {
+        router.refresh();
       }
     });
   }
-
-  function confirmShip() {
-    const trimmed = tracking.trim();
-    if (!trimmed) {
-      toast.error("Ingresa la guía de envío");
-      return;
-    }
-    startTransition(async () => {
-      const res = await markAsShippedAction(id, trimmed);
-      if (!res.ok) {
-        toast.error(res.error ?? "Error");
-        return;
-      }
-      ofrecerAviso("SHIPPED");
-      setShipDialogOpen(false);
-      router.refresh();
-    });
+  function etiqueta(nuevo: Status) {
+    if (cancelado) return "Reactivar como " + etiquetaDeEstado(nuevo);
+    if (nuevo === "CANCELLED") return "Cancelar pedido";
+    if (nuevo === status) return "Corregir guía";
+    if (correccion(status, nuevo)) return "Volver a " + etiquetaDeEstado(nuevo);
+    return ({ PAID: "Confirmar pago", PACKED: "Marcar empaquetado", SHIPPED: "Registrar envío", DELIVERED: "Confirmar entrega", PENDING: "Pendiente" })[nuevo];
   }
-
+  const titulo = devolver ? "Registrar reembolso realizado" : rectificar ? "Corregir pago" :
+    manual ? "Registrar pago recibido" : destino ? etiqueta(destino) : "";
   return (
-    <>
-      <Select value={status} onValueChange={handleChange} disabled={isPending}>
-        <SelectTrigger>
+    <div className="space-y-3">
+      <Select value={status} disabled={isPending || reembolsado} onValueChange={value => {
+        const nuevo = opciones.find(o => o === value);
+        if (nuevo && nuevo !== status) abrir(nuevo);
+      }}>
+        <SelectTrigger aria-label="Estado del pedido" className="w-full">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          {OPTIONS.map((o) => (
-            <SelectItem key={o.value} value={o.value}>
-              {o.label}
+          {ESTADOS.map(nuevo => (
+            <SelectItem key={nuevo} value={nuevo} disabled={nuevo !== status && !opciones.includes(nuevo)}>
+              {etiquetaDeEstado(nuevo)}
             </SelectItem>
           ))}
         </SelectContent>
       </Select>
-
-      <Dialog open={cobroDialogOpen} onOpenChange={setCobroDialogOpen}>
-        <DialogContent>
+      <div className="rounded-lg border p-3 text-sm space-y-1">
+        <div className="flex justify-between">Total <strong>{formatCurrency(cobro.total)}</strong></div>
+        <div className="flex justify-between">Confirmado neto <strong>{formatCurrency(cobro.confirmado)}</strong></div>
+        <p className="font-medium">{cancelado ? (cobro.confirmado > 0 ? "Pendiente de reembolso" : reembolsado ? "Reembolsado · pedido cerrado" : "Sin cobro") :
+          cobro.falta ? (cobro.confirmado ? "Pago parcial · falta " : "Por cobrar ") + saldo : "Pago completo"}</p>
+      </div>
+      {!cancelado && cobro.falta > 0 && (cobro.porRevisar ?
+        <p className="text-sm">Revisa los comprobantes pendientes antes de registrar otro pago.</p> :
+        <Button size="sm" variant="link" onClick={() => abrir(status === "PENDING" ? "PAID" : status, "manual")}>Registrar pago de {saldo}</Button>)}
+      {cancelado && cobro.confirmado > 0 && <Button size="sm" variant="link" onClick={() => abrir("CANCELLED")}>Registrar reembolso</Button>}
+      {status === "SHIPPED" && opciones.includes(status) &&
+        <Button size="sm" variant="link" onClick={() => abrir(status)}>Corregir guía</Button>}
+      {["PAID","PENDING"].includes(status) && pagos.length > 0 && !reembolsado &&
+        <Button size="sm" variant="link" onClick={() => abrir("PENDING","rectificar")}>Corregir pago</Button>}
+      <Dialog open={!!destino} onOpenChange={abierto => { if (!abierto && !isPending) elegir(null); }}>
+        <DialogContent className="max-h-[85dvh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <AlertTriangle className="size-5" />
-              Todavía falta {formatCurrency(cobro.falta)}
-            </DialogTitle>
-            <DialogDescription asChild>
-              <div className="space-y-3 text-left">
-                <p>
-                  {cobro.confirmado > 0 ? (
-                    <>
-                      Los comprobantes confirmados suman{" "}
-                      <strong>{formatCurrency(cobro.confirmado)}</strong> de{" "}
-                      {formatCurrency(cobro.total)}.
-                    </>
-                  ) : cobro.porRevisar > 0 ? (
-                    <>
-                      {cobro.porRevisar === 1
-                        ? "Hay un comprobante subido que todavía nadie ha revisado"
-                        : `Hay ${cobro.porRevisar} comprobantes subidos que todavía nadie ha revisado`}
-                      , así que no hay nada confirmado de los{" "}
-                      {formatCurrency(cobro.total)}.
-                    </>
-                  ) : (
-                    <>
-                      Ningún comprobante de este pedido cuenta, así que no hay
-                      nada confirmado de los {formatCurrency(cobro.total)}.
-                    </>
-                  )}
-                </p>
-                <p>
-                  Márcalo como pagado solo si el dinero entró de otra forma: en
-                  efectivo, o una transferencia que ves en tu estado de cuenta
-                  aunque no subieran la captura.
-                </p>
-                <p>
-                  Al hacerlo, el cliente deja de ver que debe algo en su página.
-                </p>
-              </div>
-            </DialogDescription>
-          </DialogHeader>
-
-          <DialogFooter>
-            <Button
-              variant="ghost"
-              onClick={() => setCobroDialogOpen(false)}
-              disabled={isPending}
-            >
-              Mejor lo reviso
-            </Button>
-            <Button onClick={() => aplicar("PAID")} disabled={isPending}>
-              Sí, ya está pagado
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={shipDialogOpen} onOpenChange={setShipDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Truck className="size-5" />
-              Marcar como enviado
-            </DialogTitle>
+            <DialogTitle>{titulo}</DialogTitle>
             <DialogDescription>
-              Ingresa el número de guía proporcionado por
-              {carrierName ? <strong> {carrierName}</strong> : " la transportadora"}.
-              Quedará guardado en el pedido y se incluirá en el mensaje al
-              cliente.
+              {devolver ? "Confirma solo si ya devolviste " + formatCurrency(cobro.confirmado) + ". El sistema registra la devolución y no transfiere dinero." :
+              rectificar ? "Se retirará el importe del saldo confirmado y el pedido quedará pendiente. Usa esta opción solo si el registro era incorrecto." :
+              manual ? "Verifica que recibiste el saldo completo de " + saldo + " antes de continuar." + (status === "PENDING" && correoDisponible ? " Se podrá enviar un correo de confirmación." : "") :
+              destino === "CANCELLED" ? "Se conservarán los pagos. Si hay dinero recibido, quedará pendiente de reembolso." :
+              status === "SHIPPED" && destino === "PACKED" ? "La guía y la fecha de envío quedarán solo en el historial. El pago se conserva." :
+              correoDisponible && (envio || (status === "PENDING" && destino === "PAID")) ? "Se podrá enviar un correo al cliente al confirmar." :
+              "El cambio quedará registrado en el historial del pedido."}
             </DialogDescription>
           </DialogHeader>
-
-          <div className="space-y-2">
-            <Label htmlFor="tracking" className="text-sm">
-              Número de guía
-            </Label>
-            <Input
-              id="tracking"
-              autoFocus
-              placeholder="Ej: 1234567890"
-              value={tracking}
-              onChange={(e) => setTracking(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  confirmShip();
-                }
-              }}
-            />
-
-            {/*
-              Escanear va debajo del campo y no en su lugar.
-
-              El teclado sigue siendo el camino cuando la etiqueta está
-              arrugada, cuando el código no lee, o cuando el número llega
-              por mensaje sin etiqueta delante. La cámara es el atajo para
-              el caso normal, no la única puerta.
-            */}
-            <EscanearGuia
-              onLeido={(numero) => {
-                setTracking(numero);
-                toast.success(`Guía ${numero}`);
-              }}
-            />
-          </div>
-
+          {manual && <>
+            <Label htmlFor="metodo">Método de pago</Label>
+            <select className="h-12 rounded border bg-background px-3" id="metodo" value={metodo} onChange={e => setMetodo(e.target.value as typeof metodo)}>
+              <option>Efectivo</option><option>Transferencia</option>
+            </select>
+            <Label htmlFor="importe">Importe recibido</Label>
+            <Input id="importe" inputMode="decimal" value={monto} onChange={e => setMonto(e.target.value)} />
+          </>}
+          {rectificar && <select aria-label="Pago incorrecto" className="h-12 rounded border bg-background" value={rectificar} onChange={e => setRectificar(e.target.value)}>
+            {pagos.map((p,i) => <option key={p.id} value={p.id}>{i+1}. {p.metodo || "Comprobante"} · {formatCurrency(p.monto)}</option>)}
+          </select>}
+          {envio && <>
+            <Label htmlFor="tracking">Guía de {carrierName || "la transportadora"}</Label>
+            <Input id="tracking" type="text" inputMode={formatoGuia === "numerica" ? "numeric" : "text"}
+              autoComplete="off" spellCheck={false} aria-invalid={guiaInvalida}
+              aria-describedby={guiaInvalida ? "error-guia" : undefined}
+              maxLength={60} value={tracking} onChange={e => setTracking(e.target.value)} />
+            {guiaInvalida && <p id="error-guia" role="alert" className="text-sm text-destructive">
+              Esta transportadora solo admite números en la guía.
+            </p>}
+            <EscanearGuia onLeido={setTracking} />
+          </>}
+          {pedirMotivo && <>
+            <Label htmlFor="motivo">Motivo o referencia</Label>
+            <Input id="motivo" maxLength={300} value={motivo} onChange={e => setMotivo(e.target.value)} />
+          </>}
+          {pedirMotivo && correoDisponible && !devolver && !envio && (
+            <label className="flex min-h-12 items-center gap-3 text-sm">
+              <input type="checkbox" className="size-5" checked={avisarCorreccion} onChange={e => avisar(e.target.checked)} />
+              Enviar al cliente un correo de rectificación
+            </label>
+          )}
           <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setShipDialogOpen(false)}
-              disabled={isPending}
-            >
-              Cancelar
-            </Button>
-            <Button onClick={confirmShip} disabled={isPending}>
-              {isPending ? "Guardando…" : "Confirmar envío"}
+            <Button variant="outline" onClick={() => elegir(null)} disabled={isPending}>Volver</Button>
+            <Button onClick={confirmar} disabled={isPending || !!(pedirMotivo && !motivo.trim()) ||
+              (envio && (guiaInvalida || !tracking.trim() || tracking.trim() === existingTracking)) ||
+              (manual && Number(monto.replace(",", ".")) !== cobro.falta)}>
+              {isPending ? "Guardando…" : "Confirmar"}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </>
+    </div>
   );
 }

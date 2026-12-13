@@ -6,11 +6,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatCurrency, formatDateTime } from "@/lib/format";
+import { etiquetaDeEstado } from "@/lib/estados-pedido";
 import { StatusSelector } from "./status-selector";
 import { AvisoDePago } from "../espera";
 import { ShareButton } from "./share-button";
 import { Historial } from "./historial";
 import { historialDelPedido } from "@/lib/historial-pedido";
+import { consultarFormatoGuia } from "@/lib/formato-guia";
 import { Pago } from "./pago";
 import { MapaMini } from "./mapa-mini";
 import { estadoDePago } from "@/lib/pago-del-pedido";
@@ -19,7 +21,6 @@ import {
   ArrowLeft,
   Truck,
   Printer,
-  MapPin,
   ExternalLink,
   Receipt,
   Download,
@@ -97,7 +98,10 @@ export default async function OrderDetailPage({
     cosas que ya viven en otro lado —cuándo entró el pedido, qué
     comprobantes tuvo—. Ver `historial-pedido.ts`.
   */
-  const historial = await historialDelPedido(order.id);
+  const [historial, formatoGuia] = await Promise.all([
+    historialDelPedido(order.id),
+    consultarFormatoGuia(prisma, order.carrier),
+  ]);
 
   // Detectar productos sin PDF de etiqueta
   const missingLabels = Array.from(
@@ -112,12 +116,6 @@ export default async function OrderDetailPage({
   const packCount = order.items
     .filter((i) => i.packId)
     .reduce((sum, i) => sum + i.quantity, 0);
-
-  // ¿Está activo el agente de impresión?
-  const agentEnabledSetting = await prisma.setting.findUnique({
-    where: { key: "print_agent_enabled" },
-  });
-  const agentEnabled = agentEnabledSetting?.value === "true";
 
   /*
     Los datos del pedido para los mensajes, armados una vez.
@@ -192,6 +190,7 @@ export default async function OrderDetailPage({
   const cobro = estadoDePago(order.comprobantes, order.total);
 
   const paraMensaje = {
+    saldo: cobro.falta,
     orderNumber: order.orderNumber,
     customerName: order.customer.name,
     items: order.items.map((it) => ({
@@ -227,7 +226,7 @@ export default async function OrderDetailPage({
 
   return (
     <>
-      <div className="mb-4">
+      <div className="mb-4" data-numero-pedido={order.orderNumber}>
         <Link
           href="/sistema/pedidos"
           className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
@@ -245,7 +244,7 @@ export default async function OrderDetailPage({
         pantalla donde se cambia el estado, o sea donde se actúa sobre él.
       */}
       <div className="-mt-2 mb-6">
-        <AvisoDePago estado={order.status} creadoEn={order.createdAt} />
+        {!cobro.cuadra && <AvisoDePago estado={order.status} creadoEn={order.createdAt} />}
       </div>
 
       {/*
@@ -273,7 +272,7 @@ export default async function OrderDetailPage({
             <CardHeader>
               <CardTitle className="flex items-center justify-between">
                 <span>Productos</span>
-                <Badge variant="outline">{order.status}</Badge>
+                <Badge variant="outline">{etiquetaDeEstado(order.status)}</Badge>
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -418,9 +417,15 @@ export default async function OrderDetailPage({
             </CardHeader>
             <CardContent className="space-y-3">
               <StatusSelector
+                correoDisponible={Boolean(order.publicToken && order.customer.email)}
+                key={order.updatedAt.toISOString()}
+                version={order.updatedAt.toISOString()}
+                pagos={order.comprobantes.filter(c => c.aceptado && (c.montoConfirmado ?? 0) > 0).map(c => ({ id: c.id, monto: c.montoConfirmado!, metodo: c.bancoConfirmado }))}
+                reembolsado={order.comprobantes.some(c => c.aceptado && (c.montoConfirmado ?? 0) < 0)}
                 id={order.id}
                 status={order.status}
                 carrierName={order.carrier?.name ?? null}
+                formatoGuia={formatoGuia}
                 existingTracking={order.trackingNumber}
                 pedido={paraMensaje}
                 telefono={order.customer.phone}
@@ -431,11 +436,10 @@ export default async function OrderDetailPage({
                   confirmado: cobro.confirmado,
                   falta: cobro.falta,
                   porRevisar: cobro.porRevisar,
-                  hayComprobantes: cobro.hayComprobantes,
                 }}
               />
 
-              {order.trackingNumber && (
+              {["SHIPPED", "DELIVERED"].includes(order.status) && order.trackingNumber && (
                 <div className="rounded-md border bg-muted/40 p-2.5 text-xs space-y-1">
                   <div className="flex items-center gap-1.5 text-muted-foreground">
                     <Truck className="size-3.5" />
@@ -461,10 +465,10 @@ export default async function OrderDetailPage({
                 </div>
               )}
 
-              <ShareButton
+              <ShareButton version={order.updatedAt.toISOString()}
                 orderId={order.id}
                 order={paraMensaje}
-                status={order.status as never}
+                status={order.status}
                 customerPhone={order.customer.phone}
                 customerContactPhone={order.customer.contactPhone}
                 carrierTrackingTemplate={
@@ -573,9 +577,10 @@ export default async function OrderDetailPage({
             obligaría a bajar, mirar, subir y acordarse, que es donde se
             cuela el error de confirmar el pedido equivocado.
           */}
-          <div className="lg:col-span-2">
+<div className="lg:col-span-2">
             <Pago
               orderId={order.id}
+              version={order.updatedAt.toISOString()}
               total={order.total}
               estadoPedido={order.status}
               comprobantes={order.comprobantes}

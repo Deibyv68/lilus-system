@@ -43,6 +43,10 @@ export function EtiquetaDePago({
 
     Sale apagada, sin color: recuerda, no interrumpe.
   */
+  if (estado === "CANCELLED" && pago.confirmado > 0)
+    return <Badge variant="outline">Reembolsar {formatCurrency(pago.confirmado)}</Badge>;
+  if (estado !== "CANCELLED" && estado !== "PENDING" && !pago.cuadra)
+    return <Badge variant="outline">Verificar pago</Badge>;
   if (estado !== "PENDING") {
     if (pago.porRevisar === 0) return null;
     return (

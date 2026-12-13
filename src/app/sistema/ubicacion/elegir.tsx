@@ -4,7 +4,7 @@ import { useState } from "react";
 import { ElegirPedido, type PedidoParaElegir } from "@/components/elegir-pedido";
 import { MapaMini } from "@/app/sistema/pedidos/[id]/mapa-mini";
 import { Switch } from "@/components/ui/switch";
-import { engancharUbicacionAction } from "./actions";
+
 
 /**
  * Elegir a qué pedido va la ubicación que llegó.
@@ -36,6 +36,7 @@ export function ElegirDondeVaLaUbicacion({
   calleDelMapa,
   postalDelMapa,
   pedidos,
+  asignar,
 }: {
   lat: number;
   lng: number;
@@ -43,21 +44,14 @@ export function ElegirDondeVaLaUbicacion({
   calleDelMapa: string | null;
   postalDelMapa: string | null;
   pedidos: PedidoParaElegir[];
+  asignar: (id: string, reemplazar: boolean) => Promise<{ ok: boolean; error?: string }>;
 }) {
   const [reemplazar, setReemplazar] = useState(true);
 
   return (
     <ElegirPedido
       pedidos={pedidos}
-      onElegir={(id) =>
-        engancharUbicacionAction(
-          id,
-          lat,
-          lng,
-          postalDelMapa,
-          reemplazar ? calleDelMapa : null
-        )
-      }
+      onElegir={(id) => asignar(id, reemplazar)}
       encabezado={
         <div className="space-y-3 rounded-xl border bg-muted/30 p-3">
           <p className="text-xs text-muted-foreground">La ubicación que llegó</p>

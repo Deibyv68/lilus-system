@@ -1,3 +1,7 @@
+import { Pestanas } from "../bandeja/pestanas";
+import { Acuse } from "../bandeja/acuse";
+import { estadosPuente } from "@/lib/estados-puente";
+import { MOTIVO_ENLACE } from "@/lib/destino-kiosco";
 import Link from "next/link";
 import { Send, Check, ChevronRight, Paperclip } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
@@ -23,19 +27,22 @@ export const metadata = { title: "Por mandar" };
  */
 export default async function PorMandar() {
   const envios = await enviosRecientes();
+  const estados = await estadosPuente("telefono", envios.map(e => e.id));
   const sinMandar = envios.filter((e) => !e.enviadoAt).length;
 
   return (
     <>
       <PageHeader
-        title="Por mandar"
+        title="Bandeja"
         description={
           sinMandar === 0
-            ? "Nada esperando. Los mensajes que prepares desde la tablet aparecen aquí."
-            : `${sinMandar} mensaje${sinMandar === 1 ? "" : "s"} sin mandar.`
+            ? "Nada esperando. Los mensajes y enlaces que prepares desde la tablet aparecen aquí."
+            : `${sinMandar} envío${sinMandar === 1 ? "" : "s"} pendiente${sinMandar === 1 ? "" : "s"}.`
         }
       />
 
+      <Pestanas telefono />
+      <Acuse lado="telefono" ids={envios.map(e => e.id)} />
       {envios.length === 0 ? (
         <div className="rounded-2xl border border-dashed px-6 py-16 text-center">
           <Send className="mx-auto mb-3 size-10 text-muted-foreground/40" />
@@ -84,12 +91,12 @@ export default async function PorMandar() {
                       pantalla siguiente.
                     */}
                     <p className="line-clamp-2 text-sm text-muted-foreground">
-                      {e.texto.trim() || "Sin texto: solo abre el chat."}
+                      {e.motivo === MOTIVO_ENLACE ? "Enlace" : e.texto.trim() || "Abrir chat"}
                     </p>
                     <p className="mt-1 text-2xs text-muted-foreground">
                       {e.enviadoAt
-                        ? `Se sacó el ${formatDateTime(e.enviadoAt)}`
-                        : formatDateTime(e.createdAt)}
+                        ? `${e.motivo === MOTIVO_ENLACE ? "Enlace utilizado" : "Mensaje preparado"} · ${formatDateTime(e.enviadoAt)}`
+                        : `${estados[e.id] ?? "Pendiente"} · ${formatDateTime(e.createdAt)}`}
                       {e.creadoPor ? ` · ${e.creadoPor}` : ""}
                     </p>
                   </div>
@@ -101,8 +108,7 @@ export default async function PorMandar() {
           </ul>
 
           <p className="mt-6 text-2xs text-muted-foreground">
-            Los mensajes se borran solos a los {DIAS_DE_ENVIO} días: un aviso
-            de pedido que lleva una semana sin salir ya no hay que mandarlo.
+            Los envíos se guardan durante {DIAS_DE_ENVIO} días. «Abierto» indica que se consultó el detalle, sin confirmar la entrega al cliente.
           </p>
         </>
       )}

@@ -53,10 +53,24 @@ console.log("\n── coma flotante ──");
   igual("0.10 + 0.20 cuadra con 0.30", e.cuadra, true);
 }
 
-console.log("\n── un centavo de margen ──");
+/*
+  Ya no hay margen de un centavo, y es a propósito.
+
+  Lo hubo: el OCR confunde un cero con un ocho y algún banco redondea la
+  comisión, así que un centavo de diferencia se daba por bueno. El
+  problema es que eso no deja rastro — el pedido queda pagado y en la
+  cuenta falta un centavo que nadie apuntó nunca.
+
+  Ahora existe el cobro manual, que es justo para eso: se registra el
+  centavo que faltaba como lo que es, un movimiento, y el pedido cuadra
+  con las cuentas cuadrando también. Un paso más a cambio de que lo que
+  dice el sistema sea verdad.
+*/
+console.log("\n── sin margen: hasta el último centavo ──");
 {
-  igual("faltando un centavo, cuadra", estadoDePago([aceptado(25.49)], 25.5).cuadra, true);
-  igual("faltando dos, no", estadoDePago([aceptado(25.48)], 25.5).cuadra, false);
+  igual("faltando un centavo, NO cuadra", estadoDePago([aceptado(25.49)], 25.5).cuadra, false);
+  igual("faltando dos, tampoco", estadoDePago([aceptado(25.48)], 25.5).cuadra, false);
+  igual("justo, sí", estadoDePago([aceptado(25.5)], 25.5).cuadra, true);
 }
 
 console.log("\n── de más ──");

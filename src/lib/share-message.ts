@@ -11,6 +11,7 @@ export type ShareableOrder = {
   customerName: string;
   items: { quantity: number; itemName: string }[];
   total: number;
+  saldo?: number;
   shippingCost: number;
   carrierName: string | null;
   trackingNumber: string | null;
@@ -108,10 +109,9 @@ export function buildStatusMessage(
   // Guía solo en SHIPPED / DELIVERED si existe
   if (
     (status === "SHIPPED" || status === "DELIVERED") &&
-    order.carrierName &&
     order.trackingNumber
   ) {
-    lines.push(`🚚 *${order.carrierName}*`);
+    if (order.carrierName) lines.push(`🚚 *${order.carrierName}*`);
     lines.push(`Guía: \`${order.trackingNumber}\``);
     if (order.trackingUrl) {
       lines.push(`Rastrea aquí: ${order.trackingUrl}`);
@@ -138,7 +138,8 @@ export function buildStatusMessage(
     «haz lo que falta».
   */
   if (order.enlacePedido && status !== "CANCELLED") {
-    if (status === "PENDING") {
+    if (status === "PENDING" && order.saldo !== 0) {
+      if (order.saldo != null) lines.push(`Saldo pendiente: $${order.saldo.toFixed(2)}`);
       lines.push("Aquí puedes pagar y subir tu comprobante:");
     } else {
       lines.push("Sigue tu pedido aquí:");

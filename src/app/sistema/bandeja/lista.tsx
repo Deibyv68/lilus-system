@@ -3,12 +3,10 @@
 import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { FileText, Trash2, Link2, ZoomIn } from "lucide-react";
+import { MapPin } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useKiosco } from "@/lib/kiosco";
-import {
-  ComprobanteArriba,
-  ComprobanteEnGrande,
-} from "@/components/comprobante-en-miniatura";
+import { ElegirDondeVaLaUbicacion } from "../ubicacion/elegir";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -18,7 +16,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { PreviewLightbox } from "@/components/preview-lightbox";
+import { Acuse } from "./acuse";
+import { VisorDocumento } from "@/components/visor-documento";
 import { ElegirPedido, type PedidoParaElegir } from "@/components/elegir-pedido";
 import { useBandeja } from "@/components/aviso-de-bandeja";
 import { formatDateTime } from "@/lib/format";
@@ -45,11 +44,13 @@ import { asignarPendienteAction, descartarPendienteAction } from "./actions";
  */
 export function ListaDeBandeja({
   pendientes,
+  estados,
   pedidos,
   dias,
 }: {
   pendientes: PendienteEnBandeja[];
-  pedidos: PedidoParaElegir[];
+  estados: Record<string, string>;
+  pedidos: (PedidoParaElegir & { conDireccion: boolean })[];
   dias: number;
 }) {
   /* Cuál se está mirando a pantalla completa, cuál se está asignando y
@@ -98,14 +99,23 @@ export function ListaDeBandeja({
               el gesto natural sobre una foto es tocarla, y acertarle a un
               icono de 16 px con el dedo no lo es.
             */}
-            {p.tipo === "application/pdf" ? (
+            {p.ubicacion ? (
+              <button type="button" className="flex h-56 w-full flex-col items-center justify-center gap-2 border-b bg-muted/40 p-4 hover:bg-muted"
+                onClick={() => setAsignando(p)} disabled={trabajando}>
+                <MapPin className="size-9 text-muted-foreground" />
+                <span className="text-xs text-muted-foreground">Ubicación recibida</span>
+                <span className="line-clamp-2 font-medium">{p.ubicacion.calle || "Punto en el mapa"}</span>
+                <span className="font-mono text-xs">{p.ubicacion.lat.toFixed(5)}, {p.ubicacion.lng.toFixed(5)}</span>
+                <span className="text-xs underline">Ver mapa y elegir pedido</span>
+              </button>
+            ) : p.tipo === "application/pdf" ? (
               <button
                 type="button"
                 onClick={() => setMirando(p)}
                 className="flex h-56 w-full flex-col items-center justify-center gap-2 border-b bg-muted/40 transition-colors hover:bg-muted"
               >
                 <FileText className="size-10 text-muted-foreground" />
-                <span className="text-sm font-medium">Comprobante en PDF</span>
+                <span className="text-sm font-medium">Documento PDF</span>
                 <span className="text-2xs text-muted-foreground">
                   Toca para abrirlo
                 </span>
@@ -126,7 +136,7 @@ export function ListaDeBandeja({
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={`/api/compartido/${p.archivo}`}
-                  alt="Comprobante recibido"
+                  alt="Imagen recibida"
                   className="size-full object-contain"
                 />
                 <span className="absolute right-2 top-2 rounded-md bg-black/55 p-1.5 text-white opacity-0 transition-opacity group-hover:opacity-100">
@@ -138,7 +148,7 @@ export function ListaDeBandeja({
             <div className="flex flex-1 flex-col gap-3 p-3">
               <div className="text-xs text-muted-foreground">
                 <p>
-                  {formatDateTime(p.createdAt)}
+                  {estados[p.id] ?? "Pendiente"} · {formatDateTime(p.createdAt)}
                   {p.creadoPor ? ` · ${p.creadoPor}` : ""}
                 </p>
                 {/*
@@ -162,13 +172,13 @@ export function ListaDeBandeja({
                   onClick={() => setAsignando(p)}
                   disabled={trabajando}
                 >
-                  <Link2 className="size-4" /> Asignar a un pedido
+                  <Link2 className="size-4" /> {p.ubicacion ? "Asignar a un pedido" : "Asignar como pago"}
                 </Button>
                 <Button
                   type="button"
                   variant="outline"
                   size="icon"
-                  aria-label="Descartar este comprobante"
+                  aria-label={p.ubicacion ? "Descartar ubicación" : "Descartar comprobante"}
                   onClick={() => setTirando(p)}
                   disabled={trabajando}
                 >
@@ -184,28 +194,16 @@ export function ListaDeBandeja({
         Lo que nadie asigne se borra solo a los {dias} días.
       </p>
 
-      <PreviewLightbox
-        open={mirando !== null}
-        onClose={() => setMirando(null)}
-        imageUrl={mirando ? `/api/compartido/${mirando.archivo}` : ""}
-        pdfUrl={
-          mirando?.tipo === "application/pdf"
-            ? `/api/compartido/${mirando.archivo}`
-            : undefined
-        }
-        title="Comprobante recibido"
-      />
+      {(mirando || asignando) && <Acuse lado="tablet" ids={[(mirando ?? asignando)!.id]} abierto />}
+      <Dialog open={!!mirando} onOpenChange={open => { if (!open) setMirando(null); }}>
+        <DialogContent className="sm:max-w-3xl max-h-[88dvh] overflow-y-auto">
+          <DialogTitle>Archivo recibido</DialogTitle>
+          <DialogDescription>Comprueba el contenido antes de asignarlo como pago.</DialogDescription>
+          {mirando && <VisorDocumento url={`/api/compartido/${mirando.archivo}`} />}
+        </DialogContent>
+      </Dialog>
 
-      {/*
-        Elegir el pedido.
-
-        Mismo reparto del alto que el emergente de la tablet, y por el
-        mismo motivo: con el teclado abierto en una pantalla de 1280 px,
-        un diálogo que crece con su contenido se sale por arriba y se
-        acaba buscando el pedido sin ver de qué comprobante se trata.
-        Cabecera clavada, miniatura, buscador clavado, y scroll solo en
-        la lista.
-      */}
+      {/* Elegir el pedido */}
       <Dialog
         open={asignando !== null}
         onOpenChange={(abierto) => !abierto && setAsignando(null)}
@@ -213,15 +211,20 @@ export function ListaDeBandeja({
         <DialogContent
           ref={contenido}
           className={cn(
-            "flex w-[calc(100%-1.5rem)] max-w-none flex-col gap-0 overflow-hidden p-0",
-            "sm:max-w-none min-[821px]:w-full min-[821px]:max-w-xl!",
-            /* En horizontal, el mismo reparto que el emergente: la
-               captura de pie a la izquierda y la lista a su lado. */
-            "min-[900px]:landscape:max-w-4xl! min-[900px]:landscape:flex-row",
+            "max-w-lg overflow-y-auto",
+            /*
+              `dvh` y no `vh`, y en el kiosco el alto del contenedor.
+
+              En la tablet la barra del navegador aparece y desaparece:
+              con `vh` el diálogo se mide contra la pantalla entera y los
+              botones de abajo quedan debajo de la barra, fuera de
+              alcance. En modo kiosco no hay barra, pero sí un
+              contenedor, y ahí lo que vale es su alto.
+            */
             enKiosco ? "max-h-[calc(100%-2rem)]" : "max-h-[calc(100dvh-2rem)]"
           )}
           /* Sin teclado al abrir: en la tablet subía solo y tapaba media
-             pantalla antes de que nadie hubiera mirado la imagen. */
+             pantalla antes de que nadie hubiera mirado lo que llegó. */
           onOpenAutoFocus={(e) => {
             const tactil =
               enKiosco ||
@@ -244,74 +247,55 @@ export function ListaDeBandeja({
                de fuera que lo abrió, que ya está oculto a los lectores. */
             contenido.current?.focus({ preventScroll: true });
           }}
-          /* Con el visor abierto, escape cierra el visor y nada más: los
-             dos escuchan la tecla y si no, se cerraría todo de golpe. */
-          onEscapeKeyDown={(e) => {
-            if (mirando) {
-              e.preventDefault();
-              setMirando(null);
-            }
-          }}
         >
-          {asignando && (
-            <>
-              {/* La imagen a toda altura. Solo en horizontal; en vertical
-                  no aparece y manda la miniatura de siempre. */}
-              <ComprobanteEnGrande
-                imagen={`/api/compartido/${asignando.archivo}`}
-                esPdf={asignando.tipo === "application/pdf"}
-                onVer={() => setMirando(asignando)}
-              />
+          <DialogHeader>
+            <DialogTitle>¿De qué pedido es?</DialogTitle>
+            <DialogDescription>
+              Busca por nombre de la clienta o por número de pedido.
+            </DialogDescription>
+          </DialogHeader>
 
-              <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-                <DialogHeader className="shrink-0 gap-0.5 border-b px-4 py-3 pr-12 text-left">
-                  <DialogTitle className="text-base leading-tight">
-                    ¿De qué pedido es?
-                  </DialogTitle>
-                  <DialogDescription className="truncate text-xs">
-                    {asignando.texto
-                      ? `“${asignando.texto}”`
-                      : "Busca por nombre de la clienta o por número."}
-                  </DialogDescription>
-                  {/* Quién lo mandó y cuándo, en los dos giros. Estaba
-                      al lado de la miniatura, y la miniatura ya no
-                      existe: la imagen ocupa ahora el ancho entero y no
-                      deja hueco a su derecha para letra pequeña. */}
-                  <p className="truncate text-2xs text-muted-foreground">
-                    {asignando.creadoPor
-                      ? `${asignando.creadoPor} · ${formatDateTime(asignando.createdAt)}`
-                      : formatDateTime(asignando.createdAt)}
-                    {" · toca la imagen para ampliarla"}
-                  </p>
-                </DialogHeader>
-
-                {/* En vertical, la imagen a todo lo ancho y debajo de
-                    la cabecera. Se esconde sola en horizontal, donde
-                    manda la de pie de aquí arriba. */}
-                <ComprobanteArriba
-                  imagen={`/api/compartido/${asignando.archivo}`}
-                  esPdf={asignando.tipo === "application/pdf"}
-                  onVer={() => setMirando(asignando)}
-                />
-
-                <ElegirPedido
-                  variante="columna"
-                  pedidos={pedidos}
-                  onElegir={async (orderId) => {
-                    const r = await asignarPendienteAction(
-                      asignando.id,
-                      orderId
-                    );
-                    if (r.ok) {
-                      setAsignando(null);
-                      toast.success("Comprobante asignado");
-                      comprobarYa();
-                    }
-                    return r;
-                  }}
-                />
-              </div>
-            </>
+          {asignando?.ubicacion ? (
+            <ElegirDondeVaLaUbicacion
+              key={asignando.id}
+              lat={asignando.ubicacion.lat}
+              lng={asignando.ubicacion.lng}
+              calleDelMapa={asignando.ubicacion.calle}
+              postalDelMapa={asignando.ubicacion.postal}
+              pedidos={pedidos.filter(p => p.conDireccion)}
+              asignar={async (orderId, reemplazar) => {
+                const r = await asignarPendienteAction(asignando.id, orderId, reemplazar);
+                if (r.ok) {
+                  setAsignando(null);
+                  toast.success("Ubicación asignada al pedido");
+                  comprobarYa();
+                }
+                return r;
+              }}
+            />
+          ) : asignando && (
+            <ElegirPedido
+              pedidos={pedidos}
+              onElegir={async (orderId) => {
+                const r = await asignarPendienteAction(asignando.id, orderId);
+                if (r.ok) {
+                  setAsignando(null);
+                  toast.success("Comprobante asignado");
+                  comprobarYa();
+                }
+                return r;
+              }}
+              encabezado={
+                asignando.tipo === "application/pdf" ? undefined : (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={`/api/compartido/${asignando.archivo}`}
+                    alt="Comprobante que se está asignando"
+                    className="mx-auto max-h-48 rounded-md border bg-white object-contain"
+                  />
+                )
+              }
+            />
           )}
         </DialogContent>
       </Dialog>
@@ -323,11 +307,9 @@ export function ListaDeBandeja({
       >
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>¿Descartar este comprobante?</DialogTitle>
+            <DialogTitle>{tirando?.ubicacion ? "¿Descartar esta ubicación?" : "¿Descartar este comprobante?"}</DialogTitle>
             <DialogDescription>
-              Se borra la imagen y no hay vuelta atrás. Hazlo solo si llegó por
-              error o es la captura equivocada — si es de un pedido, mejor
-              asígnalo.
+              Se eliminará de la bandeja sin asignar a ningún pedido. Esta acción no se puede deshacer.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="flex-col gap-2 sm:flex-row">

@@ -1,3 +1,4 @@
+import { estadoDePago } from "@/lib/pago-del-pedido";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { Card, CardContent } from "@/components/ui/card";
@@ -160,7 +161,7 @@ export default async function DashboardPage() {
                       total={o.total}
                       comprobantes={o.comprobantes}
                     />
-                    <ChipDeEspera estado={o.status} creadoEn={o.createdAt} />
+                    {!estadoDePago(o.comprobantes, o.total).cuadra && <ChipDeEspera estado={o.status} creadoEn={o.createdAt} />}
                     <span className="text-3xs text-muted-foreground ml-auto">
                       {o._count.items} {o._count.items === 1 ? "ítem" : "ítems"}
                     </span>

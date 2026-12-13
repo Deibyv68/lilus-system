@@ -95,6 +95,7 @@ const NOMBRE_DE_CORREO: Record<string, string> = {
   confirmacion: "Correo de confirmación",
   pago: "Correo de pago confirmado",
   envio: "Correo de envío",
+  correccion: "Correo de rectificación",
 };
 
 export async function historialDelPedido(
@@ -124,6 +125,7 @@ export async function historialDelPedido(
       select: {
         id: true,
         createdAt: true,
+        tipo: true,
         aceptado: true,
         montoConfirmado: true,
         revisadoEn: true,
@@ -153,6 +155,7 @@ export async function historialDelPedido(
         cuando: e.createdAt.toISOString(),
         icono: "estado",
         titulo: etiquetaDeEstado(e.estado),
+        detalle: e.detalle,
         porQuien,
         tono:
           e.estado === "DELIVERED"
@@ -207,6 +210,7 @@ export async function historialDelPedido(
   }
 
   for (const c of comprobantes) {
+    if (c.tipo === "registro/manual") continue;
     lineas.push({
       id: `c-${c.id}`,
       cuando: c.createdAt.toISOString(),
