@@ -15,6 +15,7 @@ import { historialDelPedido } from "@/lib/historial-pedido";
 import { consultarFormatoGuia } from "@/lib/formato-guia";
 import { Pago } from "./pago";
 import { MapaMini } from "./mapa-mini";
+import { UbicacionDeLaBandeja } from "./traer-de-la-bandeja";
 import { estadoDePago } from "@/lib/pago-del-pedido";
 import { buildTrackingUrl } from "@/lib/share-message";
 import {
@@ -643,6 +644,27 @@ export default async function OrderDetailPage({
                       etiqueta={order.shippingAddress.address}
                     />
                   )}
+                {/*
+                  Y si el punto no está, o está mal, se trae de la
+                  bandeja sin salir de aquí.
+
+                  El orden real no es el del formulario: el pedido se
+                  carga mientras la clienta todavía escribe, y la
+                  ubicación llega después —a veces al día siguiente,
+                  cuando alguien le pregunta por dónde queda—. Sin esto
+                  ese punto solo se podía pegar desde la bandeja, que es
+                  justo la pantalla a la que nadie va teniendo el pedido
+                  abierto delante.
+                */}
+                {order.shippingAddress && (
+                  <UbicacionDeLaBandeja
+                    orderId={order.id}
+                    yaTiene={
+                      order.shippingAddress.lat != null &&
+                      order.shippingAddress.lng != null
+                    }
+                  />
+                )}
                 <Badge variant="outline" className="mt-2">
                   {order.zone?.name ?? "Sin zona"}
                 </Badge>

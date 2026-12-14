@@ -3,10 +3,10 @@
 import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { FileText, Trash2, Link2, ZoomIn } from "lucide-react";
-import { MapPin } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useKiosco } from "@/lib/kiosco";
 import { ElegirDondeVaLaUbicacion } from "../ubicacion/elegir";
+import { LienzoDeMapa } from "@/app/sistema/pedidos/[id]/mapa-mini";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -104,13 +104,51 @@ export function ListaDeBandeja({
               icono de 16 px con el dedo no lo es.
             */}
             {p.ubicacion ? (
-              <button type="button" className="flex h-56 w-full flex-col items-center justify-center gap-2 border-b bg-muted/40 p-4 hover:bg-muted"
-                onClick={() => setAsignando(p)} disabled={trabajando}>
-                <MapPin className="size-9 text-muted-foreground" />
-                <span className="text-xs text-muted-foreground">Ubicación recibida</span>
-                <span className="line-clamp-2 font-medium">{p.ubicacion.calle || "Punto en el mapa"}</span>
-                <span className="font-mono text-xs">{p.ubicacion.lat.toFixed(5)}, {p.ubicacion.lng.toFixed(5)}</span>
-                <span className="text-xs underline">Ver mapa y elegir pedido</span>
+              /*
+                El mapa es la miniatura, por lo mismo que la foto lo es
+                del comprobante: la pregunta que hay que contestar está
+                dentro.
+
+                Antes había un alfiler gris y dos líneas de coordenadas.
+                «-0,20112, -78,48901» no le dice a nadie si el punto cayó
+                en el barrio correcto, así que había que abrir cada
+                tarjeta para enterarse. Con el mapa, de un vistazo se sabe
+                cuál es cuál, y la que cayó en otra ciudad salta sola.
+              */
+              <button
+                type="button"
+                className="group relative h-56 w-full border-b bg-muted"
+                onClick={() => setAsignando(p)}
+                disabled={trabajando}
+                aria-label={`Elegir el pedido de la ubicación ${p.ubicacion.calle || "recibida"}`}
+              >
+                <LienzoDeMapa lat={p.ubicacion.lat} lng={p.ubicacion.lng} />
+                {/*
+                  La capa de encima se come el toque del mapa.
+
+                  Sin ella Leaflet se queda el gesto y el botón no llega a
+                  dispararse: un mapa que no abre nada.
+                */}
+                <span className="absolute inset-0 transition-colors group-hover:bg-black/5" />
+                {/*
+                  La calle, encima del mapa y legible sobre cualquier
+                  tesela: el degradado la separa del dibujo sin taparlo.
+
+                  Arriba y no abajo porque abajo a la derecha va la
+                  atribución de OpenStreetMap, que no se puede quitar y
+                  se montaba justo encima de las coordenadas.
+                */}
+                <span className="pointer-events-none absolute inset-x-0 top-0 bg-gradient-to-b from-black/75 via-black/45 to-transparent px-3 pb-6 pt-2 text-left">
+                  <span className="block text-2xs text-white/80">
+                    Ubicación recibida
+                  </span>
+                  <span className="line-clamp-2 text-sm font-medium text-white">
+                    {p.ubicacion.calle || "Punto en el mapa"}
+                  </span>
+                  <span className="block font-mono text-2xs text-white/70">
+                    {p.ubicacion.lat.toFixed(5)}, {p.ubicacion.lng.toFixed(5)}
+                  </span>
+                </span>
               </button>
             ) : p.tipo === "application/pdf" ? (
               <button
@@ -218,14 +256,14 @@ export function ListaDeBandeja({
             "flex w-[calc(100%-1.5rem)] max-w-none flex-col gap-0 overflow-hidden p-0",
             "sm:max-w-none min-[821px]:w-full min-[821px]:max-w-xl!",
             /*
-              En horizontal, la captura de pie a la izquierda y la lista a
-              su lado — el mismo reparto que el emergente.
+              En horizontal, lo que llegó de pie a la izquierda y la lista
+              a su lado — el mismo reparto que el emergente.
 
-              Solo para comprobantes. La ubicación ya trae su mapa dentro,
-              y partirla en dos la dejaría en una columna de nada.
+              Vale para las dos cosas que caen en la bandeja: la captura
+              del comprobante y el mapa de la ubicación. La pregunta es la
+              misma, mirar y decir de quién es.
             */
-            !asignando?.ubicacion &&
-              "min-[900px]:landscape:max-w-4xl! min-[900px]:landscape:flex-row",
+            "min-[900px]:landscape:max-w-4xl! min-[900px]:landscape:flex-row",
             /*
               `dvh` y no `vh`, y en el kiosco el alto del contenedor.
 
@@ -271,20 +309,32 @@ export function ListaDeBandeja({
           }}
         >
           {asignando?.ubicacion ? (
-            <div className="flex min-h-0 flex-col overflow-y-auto p-6">
-              <DialogHeader className="mb-4 text-left">
-                <DialogTitle>¿De qué pedido es esta ubicación?</DialogTitle>
-                <DialogDescription>
-                  Solo salen los pedidos que ya tienen dirección.
-                </DialogDescription>
-              </DialogHeader>
-              <ElegirDondeVaLaUbicacion
+            <ElegirDondeVaLaUbicacion
                 key={asignando.id}
                 lat={asignando.ubicacion.lat}
                 lng={asignando.ubicacion.lng}
                 calleDelMapa={asignando.ubicacion.calle}
                 postalDelMapa={asignando.ubicacion.postal}
                 pedidos={pedidos.filter((p) => p.conDireccion)}
+                cabecera={
+                  <DialogHeader className="shrink-0 gap-0.5 border-b px-4 py-3 pr-12 text-left">
+                    <DialogTitle className="text-base leading-tight">
+                      ¿De qué pedido es esta ubicación?
+                    </DialogTitle>
+                    <DialogDescription className="truncate text-xs">
+                      {asignando.ubicacion.calle ??
+                        "El mapa no supo el nombre de la calle."}
+                    </DialogDescription>
+                    {/* Quién la mandó y cuándo, igual que en el
+                        comprobante. */}
+                    <p className="truncate text-2xs text-muted-foreground">
+                      {asignando.creadoPor
+                        ? `${asignando.creadoPor} · ${formatDateTime(asignando.createdAt)}`
+                        : formatDateTime(asignando.createdAt)}
+                      {" · solo salen los pedidos con dirección"}
+                    </p>
+                  </DialogHeader>
+                }
                 asignar={async (orderId, reemplazar) => {
                   const r = await asignarPendienteAction(
                     asignando.id,
@@ -299,7 +349,6 @@ export function ListaDeBandeja({
                   return r;
                 }}
               />
-            </div>
           ) : (
             asignando && (
               <>

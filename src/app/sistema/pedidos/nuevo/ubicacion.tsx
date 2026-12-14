@@ -13,6 +13,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { MapaDireccion } from "@/components/tienda/mapa-direccion";
+import { LienzoDeMapa } from "@/app/sistema/pedidos/[id]/mapa-mini";
 import {
   Dialog,
   DialogContent,
@@ -524,32 +525,55 @@ function DialogoDeUbicaciones({
                   key={u.id}
                   className="flex flex-col overflow-hidden rounded-lg border bg-card"
                 >
-                  <div className="flex min-w-0 items-start gap-2 p-3">
-                    <MapPin className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium leading-snug">
+                  {/*
+                    El mapa es la tarjeta, como en la bandeja.
+
+                    Dos calles de Quito escritas se parecen lo bastante
+                    como para dudar; dibujadas, no. Y el punto que se ve
+                    es el corregido si alguien lo movió, no el que llegó:
+                    enseñar el viejo sería enseñar lo que NO se va a
+                    guardar.
+                  */}
+                  <button
+                    type="button"
+                    className="group relative h-36 w-full border-b bg-muted"
+                    onClick={() => setViendo(u)}
+                    aria-label={`Ver en el mapa: ${u.calle || "el punto recibido"}`}
+                  >
+                    <LienzoDeMapa
+                      lat={ajustes[u.id]?.lat ?? u.lat}
+                      lng={ajustes[u.id]?.lng ?? u.lng}
+                    />
+                    {/* La capa se come el toque del mapa: si no, Leaflet
+                        se lo queda y el botón no se dispara. */}
+                    <span className="absolute inset-0 transition-colors group-hover:bg-black/5" />
+                    <span className="pointer-events-none absolute inset-x-0 top-0 bg-gradient-to-b from-black/75 via-black/45 to-transparent px-3 pb-6 pt-2 text-left">
+                      <span className="line-clamp-2 text-sm font-medium leading-snug text-white">
                         {u.calle || "Sin calle — solo el punto"}
+                      </span>
+                    </span>
+                  </button>
+
+                  <div className="min-w-0 p-3">
+                    <p className="truncate text-2xs text-muted-foreground">
+                      {u.creadoPor ? `${u.creadoPor} · ` : ""}
+                      {new Date(u.createdAt).toLocaleString("es-EC", {
+                        day: "numeric",
+                        month: "short",
+                        hour: "numeric",
+                        minute: "2-digit",
+                      })}
+                    </p>
+                    {u.postal && (
+                      <p className="mt-0.5 text-2xs text-muted-foreground">
+                        Código postal {u.postal}
                       </p>
-                      <p className="mt-0.5 truncate text-2xs text-muted-foreground">
-                        {u.creadoPor ? `${u.creadoPor} · ` : ""}
-                        {new Date(u.createdAt).toLocaleString("es-EC", {
-                          day: "numeric",
-                          month: "short",
-                          hour: "numeric",
-                          minute: "2-digit",
-                        })}
+                    )}
+                    {ajustes[u.id] && (
+                      <p className="mt-0.5 text-2xs font-medium text-amber-600">
+                        Punto movido a mano
                       </p>
-                      {u.postal && (
-                        <p className="mt-0.5 text-2xs text-muted-foreground">
-                          Código postal {u.postal}
-                        </p>
-                      )}
-                      {ajustes[u.id] && (
-                        <p className="mt-0.5 text-2xs font-medium text-amber-600">
-                          Punto movido a mano
-                        </p>
-                      )}
-                    </div>
+                    )}
                   </div>
 
                   <div className="mt-auto flex gap-2 border-t p-2">

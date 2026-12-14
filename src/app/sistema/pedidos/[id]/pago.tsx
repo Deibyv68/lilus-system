@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import { useKiosco } from "@/lib/kiosco";
+import { ComprobantesDeLaBandeja } from "./traer-de-la-bandeja";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -1058,6 +1060,7 @@ function Subir({
   orderId: string;
   hayAlguno: boolean;
 }) {
+  const enKiosco = useKiosco();
   const router = useRouter();
   const entrada = useRef<HTMLInputElement>(null);
   const [subiendo, empezar] = useTransition();
@@ -1089,7 +1092,24 @@ function Subir({
   }
 
   return (
-    <div>
+    <div className="space-y-2">
+      {/*
+        En la tablet no hay campo de archivo que valga.
+
+        El kiosco es un Chromium a pantalla completa sin escritorio
+        detrás: al tocar «adjuntar» se abre un selector que no tiene de
+        dónde sacar nada —no hay galería, no hay Descargas, no hay
+        WhatsApp— y el botón se queda mirando. Ahí la única entrada es la
+        bandeja, y quitar lo que no funciona es parte de ofrecerla.
+
+        En el teléfono y en la laptop siguen los dos: el archivo porque
+        es lo directo cuando la captura ya está en el aparato, y la
+        bandeja porque muchas veces llegó por el otro lado.
+      */}
+      <ComprobantesDeLaBandeja orderId={orderId} hayAlguno={hayAlguno} />
+
+      {enKiosco ? null : (
+      <>
       {/*
         El `label` es el botón y el `input` va escondido: a un campo de
         archivo no se le puede dar forma, y el de fábrica desentona con
@@ -1125,6 +1145,8 @@ function Subir({
           className="sr-only"
         />
       </label>
+      </>
+      )}
     </div>
   );
 }
