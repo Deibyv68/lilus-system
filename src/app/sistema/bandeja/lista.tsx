@@ -19,6 +19,10 @@ import {
 import { Acuse } from "./acuse";
 import { VisorDocumento } from "@/components/visor-documento";
 import { ElegirPedido, type PedidoParaElegir } from "@/components/elegir-pedido";
+import {
+  ComprobanteArriba,
+  ComprobanteEnGrande,
+} from "@/components/comprobante-en-miniatura";
 import { useBandeja } from "@/components/aviso-de-bandeja";
 import { formatDateTime } from "@/lib/format";
 import type { PendienteEnBandeja } from "@/lib/bandeja";
@@ -211,7 +215,17 @@ export function ListaDeBandeja({
         <DialogContent
           ref={contenido}
           className={cn(
-            "max-w-lg overflow-y-auto",
+            "flex w-[calc(100%-1.5rem)] max-w-none flex-col gap-0 overflow-hidden p-0",
+            "sm:max-w-none min-[821px]:w-full min-[821px]:max-w-xl!",
+            /*
+              En horizontal, la captura de pie a la izquierda y la lista a
+              su lado — el mismo reparto que el emergente.
+
+              Solo para comprobantes. La ubicación ya trae su mapa dentro,
+              y partirla en dos la dejaría en una columna de nada.
+            */
+            !asignando?.ubicacion &&
+              "min-[900px]:landscape:max-w-4xl! min-[900px]:landscape:flex-row",
             /*
               `dvh` y no `vh`, y en el kiosco el alto del contenedor.
 
@@ -247,55 +261,102 @@ export function ListaDeBandeja({
                de fuera que lo abrió, que ya está oculto a los lectores. */
             contenido.current?.focus({ preventScroll: true });
           }}
+          /* Con el visor abierto, escape cierra el visor y nada más: los
+             dos escuchan la tecla y si no, se cerraría todo de golpe. */
+          onEscapeKeyDown={(e) => {
+            if (mirando) {
+              e.preventDefault();
+              setMirando(null);
+            }
+          }}
         >
-          <DialogHeader>
-            <DialogTitle>¿De qué pedido es?</DialogTitle>
-            <DialogDescription>
-              Busca por nombre de la clienta o por número de pedido.
-            </DialogDescription>
-          </DialogHeader>
-
           {asignando?.ubicacion ? (
-            <ElegirDondeVaLaUbicacion
-              key={asignando.id}
-              lat={asignando.ubicacion.lat}
-              lng={asignando.ubicacion.lng}
-              calleDelMapa={asignando.ubicacion.calle}
-              postalDelMapa={asignando.ubicacion.postal}
-              pedidos={pedidos.filter(p => p.conDireccion)}
-              asignar={async (orderId, reemplazar) => {
-                const r = await asignarPendienteAction(asignando.id, orderId, reemplazar);
-                if (r.ok) {
-                  setAsignando(null);
-                  toast.success("Ubicación asignada al pedido");
-                  comprobarYa();
-                }
-                return r;
-              }}
-            />
-          ) : asignando && (
-            <ElegirPedido
-              pedidos={pedidos}
-              onElegir={async (orderId) => {
-                const r = await asignarPendienteAction(asignando.id, orderId);
-                if (r.ok) {
-                  setAsignando(null);
-                  toast.success("Comprobante asignado");
-                  comprobarYa();
-                }
-                return r;
-              }}
-              encabezado={
-                asignando.tipo === "application/pdf" ? undefined : (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={`/api/compartido/${asignando.archivo}`}
-                    alt="Comprobante que se está asignando"
-                    className="mx-auto max-h-48 rounded-md border bg-white object-contain"
+            <div className="flex min-h-0 flex-col overflow-y-auto p-6">
+              <DialogHeader className="mb-4 text-left">
+                <DialogTitle>¿De qué pedido es esta ubicación?</DialogTitle>
+                <DialogDescription>
+                  Solo salen los pedidos que ya tienen dirección.
+                </DialogDescription>
+              </DialogHeader>
+              <ElegirDondeVaLaUbicacion
+                key={asignando.id}
+                lat={asignando.ubicacion.lat}
+                lng={asignando.ubicacion.lng}
+                calleDelMapa={asignando.ubicacion.calle}
+                postalDelMapa={asignando.ubicacion.postal}
+                pedidos={pedidos.filter((p) => p.conDireccion)}
+                asignar={async (orderId, reemplazar) => {
+                  const r = await asignarPendienteAction(
+                    asignando.id,
+                    orderId,
+                    reemplazar
+                  );
+                  if (r.ok) {
+                    setAsignando(null);
+                    toast.success("Ubicación asignada al pedido");
+                    comprobarYa();
+                  }
+                  return r;
+                }}
+              />
+            </div>
+          ) : (
+            asignando && (
+              <>
+                {/* La imagen a toda altura. Solo en horizontal; en
+                    vertical no aparece y manda la de aquí abajo. */}
+                <ComprobanteEnGrande
+                  imagen={`/api/compartido/${asignando.archivo}`}
+                  esPdf={asignando.tipo === "application/pdf"}
+                  onVer={() => setMirando(asignando)}
+                />
+
+                <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                  <DialogHeader className="shrink-0 gap-0.5 border-b px-4 py-3 pr-12 text-left">
+                    <DialogTitle className="text-base leading-tight">
+                      ¿De qué pedido es?
+                    </DialogTitle>
+                    <DialogDescription className="truncate text-xs">
+                      {asignando.texto
+                        ? `“${asignando.texto}”`
+                        : "Busca por nombre de la clienta o por número."}
+                    </DialogDescription>
+                    {/* Quién lo mandó y cuándo, en los dos giros. */}
+                    <p className="truncate text-2xs text-muted-foreground">
+                      {asignando.creadoPor
+                        ? `${asignando.creadoPor} · ${formatDateTime(asignando.createdAt)}`
+                        : formatDateTime(asignando.createdAt)}
+                      {" · toca la imagen para ampliarla"}
+                    </p>
+                  </DialogHeader>
+
+                  {/* En vertical, la imagen a todo lo ancho bajo la
+                      cabecera. Se esconde sola en horizontal. */}
+                  <ComprobanteArriba
+                    imagen={`/api/compartido/${asignando.archivo}`}
+                    esPdf={asignando.tipo === "application/pdf"}
+                    onVer={() => setMirando(asignando)}
                   />
-                )
-              }
-            />
+
+                  <ElegirPedido
+                    variante="columna"
+                    pedidos={pedidos}
+                    onElegir={async (orderId) => {
+                      const r = await asignarPendienteAction(
+                        asignando.id,
+                        orderId
+                      );
+                      if (r.ok) {
+                        setAsignando(null);
+                        toast.success("Comprobante asignado");
+                        comprobarYa();
+                      }
+                      return r;
+                    }}
+                  />
+                </div>
+              </>
+            )
           )}
         </DialogContent>
       </Dialog>

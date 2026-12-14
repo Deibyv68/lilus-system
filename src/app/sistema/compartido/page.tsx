@@ -1,28 +1,33 @@
 import Link from "next/link";
 import { AlertTriangle, ArrowLeft } from "lucide-react";
-import { prisma } from "@/lib/prisma";
 import { PageHeader } from "@/components/page-header";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { ElegirPedidoParaComprobante } from "./elegir-pedido";
+import { EnviarALaTablet } from "./enviar-a-la-tablet";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Elegir a qué pedido pertenece el comprobante que se acaba de compartir.
+ * El paso previo del teléfono: mirar el comprobante y pasarlo a la tablet.
  *
  * ── De dónde viene ──
  *
- * De `/api/compartir`, que ya guardó el archivo. Aquí solo falta decir de
- * quién es.
+ * De `/api/compartir`, que ya guardó el archivo. Y antes que eso, del
+ * menú de compartir de Android — o sea de un teléfono, siempre: el kiosco
+ * del mostrador no tiene ese menú ni las apps que lo llenan, así que a
+ * esta dirección no llega nunca.
  *
- * ── Qué pedidos se ofrecen ──
+ * ── Por qué ya no se elige el pedido aquí ──
  *
- * Los pendientes primero y arriba del todo: un comprobante que llega es,
- * casi siempre, de algo que está sin cobrar. Pero salen también los
- * demás, porque la captura llega tarde a veces —después de haber dado el
- * pedido por pagado mirando el banco— y esconderlos obligaría a hacer el
- * viaje largo justo en el caso raro.
+ * Porque era pedirle al teléfono lo que la tablet hace mejor. Esta
+ * pantalla salía con la imagen pequeña y treinta pedidos debajo, y había
+ * que acertarle a uno con el pulgar mientras se leía el chat de la
+ * clienta. Ahora enseña el comprobante en grande, que es lo que sirve
+ * para no mandar la captura equivocada, y tiene un botón.
+ *
+ * Elegir el pedido pasa a ser siempre el mismo acto y en el mismo sitio:
+ * el emergente de la tablet, que salta solo con la imagen a un lado y el
+ * buscador al otro.
  */
 export default async function Compartido({
   searchParams,
@@ -64,47 +69,18 @@ export default async function Compartido({
     );
   }
 
-  const pedidos = await prisma.order.findMany({
-    /*
-      Cancelados fuera: a un pedido que no existe no se le engancha un
-      pago. Del resto se traen los últimos treinta — un comprobante que
-      llega hoy no es de una venta de hace medio año.
-    */
-    where: { status: { not: "CANCELLED" } },
-    orderBy: [{ status: "asc" }, { createdAt: "desc" }],
-    take: 30,
-    select: {
-      id: true,
-      orderNumber: true,
-      status: true,
-      total: true,
-      createdAt: true,
-      customer: { select: { name: true } },
-      comprobantes: { select: { aceptado: true, montoConfirmado: true } },
-    },
-  });
-
   return (
     <>
       <PageHeader
-        title="¿De qué pedido es?"
-        description="Llegó un comprobante desde otra app. Elige a cuál pertenece, o déjalo en la bandeja para hacerlo desde la tablet."
+        title="Llegó un comprobante"
+        description="Míralo bien y pásalo a la tablet del mostrador, que es donde se le pone pedido."
       />
 
-      <ElegirPedidoParaComprobante
+      <EnviarALaTablet
         archivo={archivo}
         tipo={tipo}
         bytes={Number(bytes ?? 0)}
         texto={texto}
-        pedidos={pedidos.map((p) => ({
-          id: p.id,
-          orderNumber: p.orderNumber,
-          status: p.status,
-          total: p.total,
-          createdAt: p.createdAt.toISOString(),
-          cliente: p.customer.name,
-          comprobantes: p.comprobantes,
-        }))}
       />
     </>
   );
